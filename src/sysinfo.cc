@@ -574,6 +574,7 @@ int GetNumCPUs() {
   return num_cpus;
 }
 
+#ifdef BENCHMARK_HAS_CYCLECLOCK
 class ThreadAffinityGuard final {
  public:
   ThreadAffinityGuard() : reset_affinity(SetAffinity()) {
@@ -659,6 +660,7 @@ class ThreadAffinityGuard final {
 #endif  // def BENCHMARK_HAS_PTHREAD_AFFINITY
   bool reset_affinity;
 };
+#endif  // BENCHMARK_HAS_CYCLECLOCK
 
 double GetCPUCyclesPerSecond(CPUInfo::Scaling scaling) {
   // Currently, scaling is only used on linux path here,
