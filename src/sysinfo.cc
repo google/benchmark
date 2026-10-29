@@ -832,6 +832,10 @@ double GetCPUCyclesPerSecond(CPUInfo::Scaling scaling) {
   // QuRT doesn't provide any API to query Hexagon frequency.
   return 1000000000;
 #endif
+#ifndef BENCHMARK_HAS_CYCLECLOCK
+  // Without a user-space cycle counter, the clock rate cannot be estimated.
+  return -1;
+#else
   // If we've fallen through, attempt to roughly estimate the CPU clock rate.
 
   // Make sure to use the same cycle counter when starting and stopping the
@@ -866,6 +870,7 @@ double GetCPUCyclesPerSecond(CPUInfo::Scaling scaling) {
   return static_cast<double>(end_ticks - start_ticks) / (end_time - start_time);
   // Reset the affinity of current thread when the lifetime of affinity_guard
   // ends.
+#endif
 }
 
 std::vector<double> GetLoadAvg() {
