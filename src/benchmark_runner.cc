@@ -176,6 +176,34 @@ void RunInThread(const BenchmarkInstance* b, IterationCount iters,
   manager->NotifyThreadComplete();
 }
 
+// Execute one thread of benchmark b for memory measurements.
+// Returns the collected MemoryManager::Result (zeroed if the run was skipped or
+// exited early).
+MemoryManager::Result RunInThreadMemory(const BenchmarkInstance* b,
+                                        IterationCount iters,
+                                        ThreadManager* manager,
+                                        MemoryManager* memory_manager_) {
+  BM_CHECK(memory_manager_ != nullptr);
+  internal::ThreadTimer timer(
+      b->measure_process_cpu_time()
+          ? internal::ThreadTimer::CreateProcessCpuTime()
+          : internal::ThreadTimer::Create());
+
+  State st = b->Run(iters, /*thread_id=*/0, &timer, manager,
+                    /*perf_counters_measurement=*/nullptr,
+                    /*profiler_manager=*/nullptr, memory_manager_);
+  MemoryManager::Result memory_result;
+  // Discard partial or unstarted memory results if the memory pass skipped or
+  // exited the loop early.
+  if (!st.skipped() && st.iterations() >= st.max_iterations) {
+    MutexLock l(manager->GetBenchmarkMutex());
+    memory_result = manager->results.memory_result;
+    memory_result.memory_iterations = st.iterations();
+  }
+  manager->NotifyThreadComplete();
+  return memory_result;
+}
+
 double ComputeMinTime(const benchmark::internal::BenchmarkInstance& b,
                       const BenchTimeType& iters_or_time) {
   if (!IsZero(b.min_time())) {
@@ -470,17 +498,8 @@ MemoryManager::Result BenchmarkRunner::RunMemoryManager(
   std::unique_ptr<internal::ThreadManager> manager;
   manager.reset(new internal::ThreadManager(1));
   b.Setup();
-  memory_manager->Start();
-  RunInThread(&b, memory_iterations, 0, manager.get(),
-              // memory manager doesn't use perf counters
-              /*perf_counters_measurement=*/nullptr,
-              /*profiler_manager=*/nullptr);
-  MemoryManager::Result memory_result;
-  memory_manager->Stop(memory_result);
-  {
-    MutexLock l(manager->GetBenchmarkMutex());
-    memory_result.memory_iterations = manager->results.iterations;
-  }
+  const MemoryManager::Result memory_result =
+      RunInThreadMemory(&b, memory_iterations, manager.get(), memory_manager);
   manager.reset();
   b.Teardown();
   return memory_result;
