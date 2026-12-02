@@ -301,6 +301,15 @@ the date, host, CPU, caches, load average, benchmark library version, and
 `json_schema_version`. Extra context added with `benchmark::AddCustomContext` or
 `--benchmark_context` is emitted as additional string fields in `context`.
 
+On Linux, when the maximum frequencies of all online logical CPUs are available
+and differ, the console lists the CPU count at each maximum, highest first.
+For example, `Run on (2 X 2016 MHz CPU s and 4 X 1512 MHz CPU s)` describes a
+six-CPU system. The JSON `context.cpu_frequency_groups` array gives the same
+groups with integer `num_cpus` and `max_khz` fields. In this case,
+`mhz_per_cpu` is the highest maximum rounded to MHz. These limits describe
+the host configuration. The scheduler can run benchmark threads on any CPU
+allowed by their affinity.
+
 The `benchmarks` array contains an object for each benchmark result. Iteration
 results commonly include fields such as `name`, `run_name`, `run_type`,
 `iterations`, `real_time`, `cpu_time`, `time_unit`, and `threads`. Depending on

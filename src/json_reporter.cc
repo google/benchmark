@@ -153,6 +153,19 @@ bool JSONReporter::ReportContext(const Context& context) {
       << FormatKV("mhz_per_cpu",
                   RoundDouble(info.cycles_per_second / 1000000.0))
       << ",\n";
+  if (!info.frequency_groups.empty()) {
+    out << indent << "\"cpu_frequency_groups\": [\n";
+    for (size_t i = 0; i < info.frequency_groups.size(); ++i) {
+      const auto& group = info.frequency_groups[i];
+      out << indent << "  {" << FormatKV("num_cpus", group.num_cpus) << ", "
+          << FormatKV("max_khz", group.max_khz) << "}";
+      if (i + 1 != info.frequency_groups.size()) {
+        out << ",";
+      }
+      out << "\n";
+    }
+    out << indent << "],\n";
+  }
   if (CPUInfo::Scaling::UNKNOWN != info.scaling) {
     out << indent
         << FormatKV("cpu_scaling_enabled",

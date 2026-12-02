@@ -52,9 +52,22 @@ void BenchmarkReporter::PrintBasicContext(std::ostream* out,
   }
 
   const CPUInfo& info = context.cpu_info;
-  Out << "Run on (" << info.num_cpus << " X "
-      << (info.cycles_per_second / 1000000.0) << " MHz CPU "
-      << ((info.num_cpus > 1) ? "s" : "") << ")\n";
+  Out << "Run on (";
+  if (info.frequency_groups.empty()) {
+    Out << info.num_cpus << " X " << (info.cycles_per_second / 1000000.0)
+        << " MHz CPU " << ((info.num_cpus > 1) ? "s" : "");
+  } else {
+    for (size_t i = 0; i < info.frequency_groups.size(); ++i) {
+      if (i != 0) {
+        Out << " and ";
+      }
+      const auto& group = info.frequency_groups[i];
+      Out << group.num_cpus << " X "
+          << (static_cast<double>(group.max_khz) / 1000.0) << " MHz CPU"
+          << (group.num_cpus > 1 ? " s" : "");
+    }
+  }
+  Out << ")\n";
   if (!info.caches.empty()) {
     Out << "CPU Caches:\n";
     for (const auto& CInfo : info.caches) {
