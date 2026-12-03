@@ -18,20 +18,18 @@ namespace {
 #define ADD_COMPLEXITY_CASES(...) \
   const int CONCAT(dummy, __LINE__) = AddComplexityTest(__VA_ARGS__)
 
-int AddComplexityTest(const std::string& test_name,
-                      const std::string& big_o_test_name,
-                      const std::string& rms_test_name,
-                      const std::string& big_o, int family_index,
-                      const std::string& time_unit,
-                      const std::string& real_coefficient,
-                      const std::string& big_o_coefficient =
-                          "[0-9]+([.][0-9]+)?e[+-]?[0-9]+") {
+int AddComplexityTest(
+    const std::string& test_name, const std::string& big_o_test_name,
+    const std::string& rms_test_name, const std::string& big_o,
+    int family_index, const std::string& time_unit,
+    const std::string& real_coefficient,
+    const std::string& big_o_coefficient = "[0-9]+([.][0-9]+)?e[+-]?[0-9]+") {
   SetSubstitutions(
       {{"%name", test_name},
        {"%bigo_name", big_o_test_name},
        {"%rms_name", rms_test_name},
        {"%bigo_real_str", "[ ]*" + big_o_coefficient + " " + big_o},
-       {"%bigo_cpu_str", "[ ]*" + big_o_coefficient + " " + big_o},
+       {"%bigo_cpu_str", "[ ]*[0-9]+([.][0-9]+)?e[+-]?[0-9]+ " + big_o},
        {"%bigo", big_o},
        {"%rms", "[ ]*[0-9]+ %"},
        {"%unit", time_unit}});
