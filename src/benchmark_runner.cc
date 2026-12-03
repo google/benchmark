@@ -248,9 +248,9 @@ BenchTimeType ParseBenchMinTime(const std::string& value) {
 
   if (value.back() == 'x') {
     char* p_end = nullptr;
-    // Reset errno before it's changed by strtol.
+    // Reset errno before it's changed by strtoll.
     errno = 0;
-    IterationCount num_iters = std::strtol(value.c_str(), &p_end, 10);
+    IterationCount num_iters = std::strtoll(value.c_str(), &p_end, 10);
 
     // After a valid parse, p_end should have been set to
     // point to the 'x' suffix.
