@@ -139,7 +139,12 @@ Additionally, as mentioned in the previous section, codegen tests are
 inherently non-portable. Currently the tests are limited to:
 
 * x86_64 targets.
-* Compiled with GCC or Clang
+* Clang 5.0.0 or GCC 5.5.0.
+
+Assembly tests are enabled by default only for these compiler versions.
+To try them with another compiler version, explicitly set
+`BENCHMARK_ENABLE_ASSEMBLY_TESTS=ON`; the checks may fail because compiler
+output can change between versions.
 
 Further work could be done, at least on a limited basis, to extend the
 tests to other architectures and compilers (using `CHECK` prefixes).

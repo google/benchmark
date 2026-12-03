@@ -59,6 +59,9 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
 endif()
 
 set(ENABLE_ASSEMBLY_TESTS_DEFAULT OFF)
+set(BENCHMARK_ASSEMBLY_TEST_CLANG_VERSION "5.0.0")
+set(BENCHMARK_ASSEMBLY_TEST_GCC_VERSION "5.5.0")
+
 function(should_enable_assembly_tests)
   if(CMAKE_BUILD_TYPE)
     string(TOLOWER ${CMAKE_BUILD_TYPE} CMAKE_BUILD_TYPE_LOWER)
@@ -79,7 +82,26 @@ function(should_enable_assembly_tests)
      # FIXME: Make these work on 32 bit builds
     return()
   endif()
-  find_program(LLVM_FILECHECK_EXE FileCheck)
+  if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    if(NOT "${CMAKE_CXX_COMPILER_VERSION}" VERSION_EQUAL "${BENCHMARK_ASSEMBLY_TEST_CLANG_VERSION}")
+      message(STATUS
+        "Assembly tests are disabled by default for unsupported Clang version "
+        "${CMAKE_CXX_COMPILER_VERSION} (supported: ${BENCHMARK_ASSEMBLY_TEST_CLANG_VERSION})")
+      return()
+    endif()
+  elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    if(NOT "${CMAKE_CXX_COMPILER_VERSION}" VERSION_EQUAL "${BENCHMARK_ASSEMBLY_TEST_GCC_VERSION}")
+      message(STATUS
+        "Assembly tests are disabled by default for unsupported GCC version "
+        "${CMAKE_CXX_COMPILER_VERSION} (supported: ${BENCHMARK_ASSEMBLY_TEST_GCC_VERSION})")
+      return()
+    endif()
+  else()
+    message(STATUS
+      "Assembly tests are disabled by default for unsupported compiler "
+      "${CMAKE_CXX_COMPILER_ID}")
+    return()
+  endif()
   if (LLVM_FILECHECK_EXE)
     set(LLVM_FILECHECK_EXE "${LLVM_FILECHECK_EXE}" CACHE PATH "llvm filecheck" FORCE)
     message(STATUS "LLVM FileCheck Found: ${LLVM_FILECHECK_EXE}")
@@ -89,6 +111,7 @@ function(should_enable_assembly_tests)
   endif()
   set(ENABLE_ASSEMBLY_TESTS_DEFAULT ON PARENT_SCOPE)
 endfunction()
+find_program(LLVM_FILECHECK_EXE FileCheck)
 should_enable_assembly_tests()
 
 # This option disables the building and running of the assembly verification tests
