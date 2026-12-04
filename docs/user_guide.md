@@ -855,6 +855,29 @@ family, so a family declared with `->Unit(benchmark::kMicrosecond)` reports its
 coefficient in microseconds. The `RMS` row is a normalized quantity and is
 reported as a percentage, independent of the time unit.
 
+If each call has a fixed cost, use `ComplexityWithOffset` to fit
+`time = coefficient * f(N) + offset`. This fits a fixed cost per string
+comparison and a cost per character.
+
+```c++
+BENCHMARK(BM_StringCompare)
+    ->RangeMultiplier(2)
+    ->Range(1 << 10, 1 << 18)
+    ->ComplexityWithOffset(benchmark::oN);
+```
+
+`ComplexityWithOffset` accepts the same curves and custom functions as
+`Complexity`, and selects a curve automatically when called without arguments.
+The additional `Offset` row gives the fitted intercept in the family's time
+unit for real and CPU time separately. The intercept is an extrapolation and
+can be negative. If all sampled curve values are equal, the offset is the mean
+time and the coefficient is zero. Use several distinct input sizes when
+comparing curves. Two points alone cannot distinguish curves that interpolate
+them exactly.
+
+The Python binding exposes the same opt-in for built-in curves, for example
+`@benchmark.option.complexity_with_offset(benchmark.oN)`.
+
 <a name="custom-benchmark-name" />
 
 ## Custom Benchmark Name

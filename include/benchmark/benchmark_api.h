@@ -134,6 +134,8 @@ class BENCHMARK_EXPORT Benchmark {
   Benchmark* UseManualTime();
   Benchmark* Complexity(BigO complexity = benchmark::oAuto);
   Benchmark* Complexity(BigOFunc* complexity);
+  Benchmark* ComplexityWithOffset(BigO complexity = benchmark::oAuto);
+  Benchmark* ComplexityWithOffset(BigOFunc* complexity);
   Benchmark* ComputeStatistics(const std::string& name,
                                StatisticsFunc* statistics,
                                StatisticUnit unit = kTime);
@@ -176,6 +178,7 @@ class BENCHMARK_EXPORT Benchmark {
   bool measure_process_cpu_time_;
   bool use_real_time_;
   bool use_manual_time_;
+  bool complexity_with_offset_;
   BigO complexity_;
   BigOFunc* complexity_lambda_;
   std::vector<internal::Statistics> statistics_;

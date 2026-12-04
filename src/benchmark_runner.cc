@@ -114,6 +114,7 @@ BenchmarkReporter::Run CreateRunReport(
     report.cpu_accumulated_time = results.cpu_time_used;
     report.complexity_n = results.complexity_n;
     report.complexity = b.complexity();
+    report.complexity_with_offset = b.complexity_with_offset();
     report.complexity_lambda = b.complexity_lambda();
     report.statistics = &b.statistics();
     report.counters = results.counters;
