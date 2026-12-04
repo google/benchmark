@@ -110,18 +110,18 @@ State BenchmarkInstance::Run(
   return st;
 }
 
-void BenchmarkInstance::Setup() const {
+void BenchmarkInstance::Setup(internal::ThreadManager* manager) const {
   if (setup_ != nullptr) {
     State st(name_.function_name, /*iters*/ 1, args_, /*thread_id*/ 0, threads_,
-             nullptr, nullptr, nullptr, nullptr);
+             nullptr, manager, nullptr, nullptr);
     setup_(st);
   }
 }
 
-void BenchmarkInstance::Teardown() const {
+void BenchmarkInstance::Teardown(internal::ThreadManager* manager) const {
   if (teardown_ != nullptr) {
     State st(name_.function_name, /*iters*/ 1, args_, /*thread_id*/ 0, threads_,
-             nullptr, nullptr, nullptr, nullptr);
+             nullptr, manager, nullptr, nullptr);
     teardown_(st);
   }
 }

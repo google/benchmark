@@ -42,8 +42,8 @@ class BenchmarkInstance {
   double min_warmup_time() const { return min_warmup_time_; }
   IterationCount iterations() const { return iterations_; }
   int threads() const { return threads_; }
-  void Setup() const;
-  void Teardown() const;
+  void Setup(internal::ThreadManager* manager = nullptr) const;
+  void Teardown(internal::ThreadManager* manager = nullptr) const;
   const auto& GetUserThreadRunnerFactory() const {
     return benchmark_.threadrunner_;
   }

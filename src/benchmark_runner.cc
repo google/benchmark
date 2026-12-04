@@ -497,23 +497,23 @@ MemoryManager::Result BenchmarkRunner::RunMemoryManager(
     IterationCount memory_iterations) {
   std::unique_ptr<internal::ThreadManager> manager;
   manager.reset(new internal::ThreadManager(1));
-  b.Setup();
+  b.Setup(manager.get());
   const MemoryManager::Result memory_result =
       RunInThreadMemory(&b, memory_iterations, manager.get(), memory_manager);
+  b.Teardown(manager.get());
   manager.reset();
-  b.Teardown();
   return memory_result;
 }
 
 void BenchmarkRunner::RunProfilerManager(IterationCount profile_iterations) {
   std::unique_ptr<internal::ThreadManager> manager;
   manager.reset(new internal::ThreadManager(1));
-  b.Setup();
+  b.Setup(manager.get());
   RunInThread(&b, profile_iterations, 0, manager.get(),
               /*perf_counters_measurement_ptr=*/nullptr,
               /*profiler_manager=*/profiler_manager);
+  b.Teardown(manager.get());
   manager.reset();
-  b.Teardown();
 }
 
 void BenchmarkRunner::DoOneRepetition() {
