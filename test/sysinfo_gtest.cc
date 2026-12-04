@@ -2,7 +2,7 @@
 #include <sstream>
 #include <vector>
 
-#include "../src/sysinfo.h"
+#include "../src/cpu_frequency_groups.h"
 #include "gtest/gtest.h"
 
 namespace {
@@ -60,8 +60,10 @@ TEST(CPUFrequencyGroupsTest, InvalidOrMismatchedOnlineCPUs) {
 TEST(CPUFrequencyGroupsTest, Homogeneous) {
   std::istringstream online("0-5\n");
   const auto groups =
-      GetCPUFrequencyGroups(online, 6, [](int) { return 1512000; });
-  EXPECT_TRUE(groups.empty());
+      GetCPUFrequencyGroups(online, 6, [](int) { return 1000000; });
+  ASSERT_EQ(1u, groups.size());
+  EXPECT_EQ(6, groups.front().num_cpus);
+  EXPECT_EQ(1000000, groups.front().max_khz);
 }
 
 }  // namespace

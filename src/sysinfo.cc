@@ -86,10 +86,10 @@
 #include "benchmark/sysinfo.h"
 #include "benchmark/utils.h"
 #include "check.h"
+#include "cpu_frequency_groups.h"
 #include "cycleclock.h"
 #include "log.h"
 #include "string_util.h"
-#include "sysinfo.h"
 #include "timers.h"
 
 namespace benchmark {
@@ -940,7 +940,7 @@ std::vector<CPUInfo::FrequencyGroup> GetCPUFrequencyGroups(
     online >> std::ws;
   } while (online.get() == ',');
 
-  if (!online.eof() || remaining != 0 || counts.size() < 2) {
+  if (!online.eof() || remaining != 0) {
     return {};
   }
   std::vector<CPUInfo::FrequencyGroup> groups;
@@ -968,7 +968,7 @@ CPUInfo::CPUInfo()
       internal::GetCPUFrequencyGroups(online, num_cpus, ReadCPUMaxKHz);
 #endif
   cycles_per_second =
-      frequency_groups.empty()
+      frequency_groups.size() < 2
           ? GetCPUCyclesPerSecond(scaling)
           : static_cast<double>(frequency_groups.front().max_khz) * 1000.0;
 }
