@@ -1,5 +1,7 @@
 #undef NDEBUG
 
+#include <sstream>
+
 #include "benchmark/benchmark_api.h"
 #include "benchmark/registration.h"
 #include "benchmark/state.h"
@@ -18,11 +20,29 @@ ADD_CASES(TC_ConsoleOut, {{"^[-]+$", MR_Next},
                           {"^Benchmark %s Time %s CPU %s Iterations$", MR_Next},
                           {"^[-]+$", MR_Next}});
 int AddContextCases() {
+  auto const& Info = benchmark::CPUInfo::Get();
+  std::string frequencies;
+  if (Info.frequency_groups.empty()) {
+    frequencies = "%int X %float MHz CPU s?";
+  } else {
+    for (const auto& group : Info.frequency_groups) {
+      if (!frequencies.empty()) frequencies += " and ";
+      frequencies += std::to_string(group.num_cpus) + " X ";
+      std::ostringstream mhz;
+      mhz << static_cast<double>(group.max_khz) / 1000.0;
+      // Match decimal points and exponent signs literally in the regex.
+      for (char c : mhz.str()) {
+        if (c == '.' || c == '+') frequencies += '\\';
+        frequencies += c;
+      }
+      frequencies += group.num_cpus > 1 ? " MHz CPU s" : " MHz CPU";
+    }
+  }
   AddCases(TC_ConsoleErr,
            {
                {"^%int-%int-%intT%int:%int:%int[-+]%int:%int$", MR_Default},
                {"Running .*(/|\\\\)reporter_output_test(\\.exe)?$", MR_Next},
-               {"Run on \\(%int X %float MHz CPU s?\\)", MR_Next},
+               {"^Run on \\(" + frequencies + "\\)$", MR_Next},
            });
   AddCases(TC_JSONOut,
            {{"^\\{", MR_Default},
@@ -32,9 +52,21 @@ int AddContextCases() {
             {"\"executable\": \".*(/|\\\\)reporter_output_test(\\.exe)?\",",
              MR_Next},
             {"\"num_cpus\": %int,$", MR_Next},
-            {"\"mhz_per_cpu\": %float,$", MR_Next},
-            {"\"caches\": \\[$", MR_Default}});
-  auto const& Info = benchmark::CPUInfo::Get();
+            {"\"mhz_per_cpu\": %float,$", MR_Next}});
+  if (Info.frequency_groups.empty()) {
+    AddCases(TC_JSONOut, {{"\"cpu_frequency_groups\":", MR_Not}});
+  } else {
+    AddCases(TC_JSONOut, {{"\"cpu_frequency_groups\": \\[$", MR_Next}});
+    for (const auto& frequency : Info.frequency_groups) {
+      AddCases(
+          TC_JSONOut,
+          {{"\\{\"num_cpus\": " + std::to_string(frequency.num_cpus) +
+                ", \"max_khz\": " + std::to_string(frequency.max_khz) + "},?$",
+            MR_Next}});
+    }
+    AddCases(TC_JSONOut, {{"],$", MR_Next}});
+  }
+  AddCases(TC_JSONOut, {{"\"caches\": \\[$", MR_Default}});
   auto const& Caches = Info.caches;
   if (!Caches.empty()) {
     AddCases(TC_ConsoleErr, {{"CPU Caches:$", MR_Next}});

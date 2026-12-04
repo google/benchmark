@@ -76,6 +76,7 @@
 #include <iterator>
 #include <limits>
 #include <locale>
+#include <map>
 #include <memory>
 #include <random>
 #include <sstream>
@@ -85,6 +86,7 @@
 #include "benchmark/sysinfo.h"
 #include "benchmark/utils.h"
 #include "check.h"
+#include "cpu_frequency_groups.h"
 #include "cycleclock.h"
 #include "log.h"
 #include "string_util.h"
@@ -660,6 +662,16 @@ class ThreadAffinityGuard final {
   bool reset_affinity;
 };
 
+#if defined(BENCHMARK_OS_LINUX)
+int64_t ReadCPUMaxKHz(int cpu) {
+  std::ifstream file("/sys/devices/system/cpu/cpu" + std::to_string(cpu) +
+                     "/cpufreq/scaling_max_freq");
+  file.imbue(std::locale::classic());
+  int64_t khz;
+  return (file >> khz) && (file >> std::ws).eof() ? khz : 0;
+}
+#endif
+
 double GetCPUCyclesPerSecond(CPUInfo::Scaling scaling) {
   // Currently, scaling is only used on linux path here,
   // suppress diagnostics about it being unused on other paths.
@@ -889,6 +901,57 @@ std::vector<double> GetLoadAvg() {
 
 }  // end namespace
 
+namespace internal {
+
+std::vector<CPUInfo::FrequencyGroup> GetCPUFrequencyGroups(
+    std::istream& online, int num_cpus,
+    const std::function<int64_t(int)>& read_max_khz) {
+  // A comma in the sysfs CPU list always separates ranges, in every locale.
+  online.imbue(std::locale::classic());
+  std::map<int64_t, int, std::greater<int64_t>> counts;
+  int remaining = num_cpus;
+  int previous = -1;
+  // Linux lists online CPU IDs as ascending ranges, e.g. "0-3,6,8-9".
+  do {
+    int first;
+    if (!(online >> first) || first <= previous) {
+      return {};
+    }
+    int last = first;
+    if (online.peek() == '-') {
+      online.get();
+      if (!(online >> last) || last < first) {
+        return {};
+      }
+    }
+    if (last - first >= remaining) {
+      return {};
+    }
+    const int count = last - first + 1;
+    for (int i = 0; i < count; ++i) {
+      const int64_t khz = read_max_khz(first + i);
+      if (khz <= 0) {
+        return {};
+      }
+      ++counts[khz];
+    }
+    remaining -= count;
+    previous = last;
+    online >> std::ws;
+  } while (online.get() == ',');
+
+  if (!online.eof() || remaining != 0) {
+    return {};
+  }
+  std::vector<CPUInfo::FrequencyGroup> groups;
+  for (const auto& entry : counts) {
+    groups.push_back({entry.second, entry.first});
+  }
+  return groups;
+}
+
+}  // namespace internal
+
 const CPUInfo& CPUInfo::Get() {
   static const CPUInfo* info = new CPUInfo();
   return *info;
@@ -897,9 +960,18 @@ const CPUInfo& CPUInfo::Get() {
 CPUInfo::CPUInfo()
     : num_cpus(GetNumCPUs()),
       scaling(CpuScaling(num_cpus)),
-      cycles_per_second(GetCPUCyclesPerSecond(scaling)),
       caches(GetCacheSizes()),
-      load_avg(GetLoadAvg()) {}
+      load_avg(GetLoadAvg()) {
+#if defined(BENCHMARK_OS_LINUX)
+  std::ifstream online("/sys/devices/system/cpu/online");
+  frequency_groups =
+      internal::GetCPUFrequencyGroups(online, num_cpus, ReadCPUMaxKHz);
+#endif
+  cycles_per_second =
+      frequency_groups.size() < 2
+          ? GetCPUCyclesPerSecond(scaling)
+          : static_cast<double>(frequency_groups.front().max_khz) * 1000.0;
+}
 
 const SystemInfo& SystemInfo::Get() {
   static const SystemInfo* info = new SystemInfo();
