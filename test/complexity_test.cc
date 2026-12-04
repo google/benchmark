@@ -2,6 +2,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdlib>
+#include <string>
 #include <vector>
 
 #include "benchmark/benchmark_api.h"
@@ -17,22 +18,24 @@ namespace {
 #define ADD_COMPLEXITY_CASES(...) \
   const int CONCAT(dummy, __LINE__) = AddComplexityTest(__VA_ARGS__)
 
-int AddComplexityTest(const std::string& test_name,
-                      const std::string& big_o_test_name,
-                      const std::string& rms_test_name,
-                      const std::string& big_o, int family_index,
-                      const std::string& time_unit,
-                      const std::string& real_coefficient) {
-  SetSubstitutions({{"%name", test_name},
-                    {"%bigo_name", big_o_test_name},
-                    {"%rms_name", rms_test_name},
-                    {"%bigo_str", "[ ]* %float " + big_o},
-                    {"%bigo", big_o},
-                    {"%rms", "[ ]*[0-9]+ %"},
-                    {"%unit", time_unit}});
+int AddComplexityTest(
+    const std::string& test_name, const std::string& big_o_test_name,
+    const std::string& rms_test_name, const std::string& big_o,
+    int family_index, const std::string& time_unit,
+    const std::string& real_coefficient,
+    const std::string& big_o_coefficient = "[0-9]+([.][0-9]+)?e[+-]?[0-9]+") {
+  SetSubstitutions(
+      {{"%name", test_name},
+       {"%bigo_name", big_o_test_name},
+       {"%rms_name", rms_test_name},
+       {"%bigo_real_str", "[ ]*" + big_o_coefficient + " " + big_o},
+       {"%bigo_cpu_str", "[ ]*[0-9]+([.][0-9]+)?e[+-]?[0-9]+ " + big_o},
+       {"%bigo", big_o},
+       {"%rms", "[ ]*[0-9]+ %"},
+       {"%unit", time_unit}});
   AddCases(
       TC_ConsoleOut,
-      {{"^%bigo_name %bigo_str %bigo_str[ ]*$"},
+      {{"^%bigo_name %bigo_real_str %bigo_cpu_str[ ]*$"},
        {"^%bigo_name", MR_Not},  // Assert we we didn't only matched a name.
        {"^%rms_name %rms %rms[ ]*$", MR_Next}});
   AddCases(
@@ -296,7 +299,7 @@ constexpr char rms_o_n_ms_test_name[] = "BM_Complexity_O_N_ms/manual_time_RMS";
 
 ADD_COMPLEXITY_CASES(n_ms_test_name, big_o_n_ms_test_name, rms_o_n_ms_test_name,
                      enum_auto_big_o_n, /*family_index=*/10, "ms",
-                     "1\\.[0-9]+e-03");
+                     "1\\.[0-9]+e-03", "1(\\.[0-9]+)?e-3");
 
 void BM_Complexity_O1_ZeroTime(benchmark::State& state) {
   for (auto _ : state) {
@@ -392,6 +395,35 @@ ADD_COMPLEXITY_CASES(zero_range_test_name, big_o_zero_range_test_name,
 ADD_COMPLEXITY_CASES(zero_range_test_name, big_o_zero_range_test_name,
                      rms_zero_range_test_name, enum_auto_big_o_log_n, 17, "ns",
                      "%float");
+
+// ========================================================================= //
+// ------------ Testing BigO with small (< 0.01) NlgN coefficient ---------- //
+// ========================================================================= //
+
+void BM_Complexity_O_N_log_N_Small(benchmark::State& state) {
+  for (auto _ : state) {
+    state.SetIterationTime(static_cast<double>(state.range(0)) * kLog2E *
+                           std::log(state.range(0)) * 0.0015 * 1e-9);
+  }
+  state.SetComplexityN(state.range(0));
+}
+BENCHMARK(BM_Complexity_O_N_log_N_Small)
+    ->RangeMultiplier(2)
+    ->Range(1 << 10, 1U << 24)
+    ->UseManualTime()
+    ->Complexity(benchmark::oNLogN);
+
+constexpr char n_lg_n_small_test_name[] =
+    "BM_Complexity_O_N_log_N_Small/manual_time";
+constexpr char big_o_n_lg_n_small_test_name[] =
+    "BM_Complexity_O_N_log_N_Small/manual_time_BigO";
+constexpr char rms_o_n_lg_n_small_test_name[] =
+    "BM_Complexity_O_N_log_N_Small/manual_time_RMS";
+
+ADD_COMPLEXITY_CASES(n_lg_n_small_test_name, big_o_n_lg_n_small_test_name,
+                     rms_o_n_lg_n_small_test_name, enum_auto_big_o_n_lg_n,
+                     /*family_index=*/18, "ns", "1\\.[45][0-9]*e-03",
+                     "1\\.[45][0-9]*e-3");
 
 }  // end namespace
 
