@@ -119,8 +119,7 @@ void CSVReporter::PrintRunData(const Run& run) {
     return;
   }
 
-  // Do not print iteration on bigO and RMS report
-  if (!run.report_big_o && !run.report_rms) {
+  if (!run.IsComplexityReport()) {
     Out << run.iterations;
   }
   Out << ",";

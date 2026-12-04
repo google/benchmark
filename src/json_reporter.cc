@@ -301,7 +301,9 @@ void JSONReporter::PrintRunData(Run const& run) {
     out << indent << FormatKV("skip_message", run.skip_message) << ",\n";
   }
   if (!run.report_big_o && !run.report_rms) {
-    out << indent << FormatKV("iterations", run.iterations) << ",\n";
+    if (!run.report_offset) {
+      out << indent << FormatKV("iterations", run.iterations) << ",\n";
+    }
     if (run.run_type != Run::RT_Aggregate ||
         run.aggregate_unit == StatisticUnit::kTime) {
       out << indent << FormatKV("real_time", run.GetAdjustedRealTime())

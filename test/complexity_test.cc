@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "benchmark/benchmark_api.h"
@@ -424,6 +425,86 @@ ADD_COMPLEXITY_CASES(n_lg_n_small_test_name, big_o_n_lg_n_small_test_name,
                      rms_o_n_lg_n_small_test_name, enum_auto_big_o_n_lg_n,
                      /*family_index=*/18, "ns", "1\\.[45][0-9]*e-03",
                      "1\\.[45][0-9]*e-3");
+
+// The arguments give N and an exact manual duration in microseconds.
+void BM_Offset(benchmark::State& state) {
+  for (auto _ : state) {
+    state.SetIterationTime(static_cast<double>(state.range(1)) * 1e-6);
+  }
+  state.SetComplexityN(state.range(0));
+}
+
+BENCHMARK(BM_Offset)
+    ->Name("BM_OffsetAuto")
+    ->Args({0, 5})
+    ->Args({1, 7})
+    ->Args({3, 11})
+    ->Args({7, 19})
+    ->Iterations(1)
+    ->UseManualTime()
+    ->Unit(benchmark::kMicrosecond)
+    ->ComplexityWithOffset();
+BENCHMARK(BM_Offset)
+    ->Name("BM_OffsetCustom")
+    ->Args({1, 1})
+    ->Args({2, 7})
+    ->Args({4, 31})
+    ->Iterations(1)
+    ->UseManualTime()
+    ->Unit(benchmark::kMicrosecond)
+    ->ComplexityWithOffset([](benchmark::ComplexityN n) {
+      return static_cast<double>(n * n);
+    });
+BENCHMARK(BM_Offset)
+    ->Name("BM_OffsetConstantN")
+    ->Args({4, 6})
+    ->Args({4, 14})
+    ->Iterations(1)
+    ->UseManualTime()
+    ->Unit(benchmark::kMicrosecond)
+    ->ComplexityWithOffset(benchmark::oN);
+
+int CheckOffsetFit(const std::string& benchmark_name, const std::string& curve,
+                   double slope, double offset, int rms_percent) {
+  const std::string name = benchmark_name + "/iterations:1/manual_time";
+  const std::string coefficient =
+      "[ ]+-?[0-9]+([.][0-9]+)?e[+-]?[0-9]+ " + curve;
+  AddCases(TC_ConsoleOut,
+           {{"^" + name + "_BigO" + coefficient + coefficient + "[ ]*$"},
+            {"^" + name + "_Offset[ ]+%float us[ ]+%float us[ ]*$", MR_Next},
+            {"^" + name + "_RMS[ ]+" + std::to_string(rms_percent) +
+                 " %[ ]+[0-9]+ %[ ]*$",
+             MR_Next}});
+  AddCases(TC_CSVOut,
+           {{"^\"" + name + "_BigO\",,-?%float,-?%float," + curve + ",,,,,$"},
+            {"^\"" + name + "_Offset\",,%float,%float,us,,,,,$", MR_Next},
+            {"^\"" + name + "_RMS\",,%float,%float,,,,,,$", MR_Next}});
+  for (const auto& value :
+       {std::make_pair("_BigO", slope), std::make_pair("_Offset", offset)}) {
+    const double expected = value.second;
+    AddChecker(name + value.first + "$", [expected](const Results& result) {
+      // CSV reports six significant digits.
+      assert(std::abs(result.GetAs<double>("real_time") - expected) < 1e-5);
+    });
+  }
+  return 0;
+}
+
+const int auto_offset = CheckOffsetFit("BM_OffsetAuto", "N", 2, 5, 0);
+// The unconstrained fit is 2*N^2 - 1. At zero offset the slope is 25/13.
+const int custom_offset =
+    CheckOffsetFit("BM_OffsetCustom", lambda_big_o_n, 25.0 / 13.0, 0, 5);
+// Equal curve values identify only the mean duration. RMSE / mean = 4 / 10.
+const int constant_n_offset =
+    CheckOffsetFit("BM_OffsetConstantN", "N", 0, 10, 40);
+
+ADD_CASES(TC_JSONOut,
+          {{"\"name\": \"BM_OffsetAuto/iterations:1/manual_time_Offset\",$"},
+           {"\"aggregate_name\": \"Offset\",$"},
+           {"\"aggregate_unit\": \"time\",$", MR_Next},
+           {"\"real_time\": %float,$", MR_Next},
+           {"\"cpu_time\": %float,$", MR_Next},
+           {"\"time_unit\": \"us\"$", MR_Next}});
 
 }  // end namespace
 

@@ -78,11 +78,13 @@ class BENCHMARK_EXPORT BenchmarkReporter {
           cpu_accumulated_time(0),
           max_heapbytes_used(0),
           use_real_time_for_initial_big_o(false),
+          complexity_with_offset(false),
           complexity(oNone),
           complexity_lambda(),
           statistics(),
           report_big_o(false),
           report_rms(false),
+          report_offset(false),
           allocs_per_iter(0.0) {}
 
     std::string benchmark_name() const;
@@ -109,12 +111,17 @@ class BENCHMARK_EXPORT BenchmarkReporter {
 
     double max_heapbytes_used;
     bool use_real_time_for_initial_big_o;
+    bool complexity_with_offset;
     BigO complexity;
     BigOFunc* complexity_lambda;
     OptionalComplexityN complexity_n;
     const std::vector<internal::Statistics>* statistics;
     bool report_big_o;
     bool report_rms;
+    bool report_offset;
+    bool IsComplexityReport() const {
+      return report_big_o || report_rms || report_offset;
+    }
     UserCounters counters;
     MemoryManager::Result memory_result;
     double allocs_per_iter;
