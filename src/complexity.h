@@ -21,6 +21,7 @@
 #include <string>
 #include <vector>
 
+#include "benchmark/export.h"
 #include "benchmark/reporter.h"
 #include "benchmark/statistics.h"
 
@@ -28,6 +29,7 @@ namespace benchmark {
 
 // Return BigO, the optional fitted offset, and RMS for the specified reports.
 // If 'reports.size() < 2' an empty vector is returned.
+BENCHMARK_EXPORT
 std::vector<BenchmarkReporter::Run> ComputeBigO(
     const std::vector<BenchmarkReporter::Run>& reports);
 
