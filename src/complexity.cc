@@ -138,7 +138,12 @@ LeastSq MinimalLeastSq(const std::vector<ComplexityN>& n,
                        const std::vector<double>& time, BigOFunc* fitting_curve,
                        bool with_offset) {
   if (with_offset) {
-    return MinimalLeastSqWithOffset(n, time, fitting_curve);
+    const LeastSq fit = MinimalLeastSqWithOffset(n, time, fitting_curve);
+    if (fit.offset > 0.0) {
+      return fit;
+    }
+    // With a nonpositive intercept the constrained minimum is at zero.
+    // Refit through the origin to get the coefficient and RMS at that boundary.
   }
   double sigma_gn_squared = 0.0;
   double sigma_time = 0.0;

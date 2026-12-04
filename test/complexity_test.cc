@@ -469,30 +469,31 @@ int CheckOffsetFit(const std::string& benchmark_name, const std::string& curve,
   const std::string name = benchmark_name + "/iterations:1/manual_time";
   const std::string coefficient =
       "[ ]+-?[0-9]+([.][0-9]+)?e[+-]?[0-9]+ " + curve;
-  AddCases(
-      TC_ConsoleOut,
-      {{"^" + name + "_BigO" + coefficient + coefficient + "[ ]*$"},
-       {"^" + name + "_Offset[ ]+-?%float us[ ]+-?%float us[ ]*$", MR_Next},
-       {"^" + name + "_RMS[ ]+" + std::to_string(rms_percent) +
-            " %[ ]+[0-9]+ %[ ]*$",
-        MR_Next}});
+  AddCases(TC_ConsoleOut,
+           {{"^" + name + "_BigO" + coefficient + coefficient + "[ ]*$"},
+            {"^" + name + "_Offset[ ]+%float us[ ]+%float us[ ]*$", MR_Next},
+            {"^" + name + "_RMS[ ]+" + std::to_string(rms_percent) +
+                 " %[ ]+[0-9]+ %[ ]*$",
+             MR_Next}});
   AddCases(TC_CSVOut,
            {{"^\"" + name + "_BigO\",,-?%float,-?%float," + curve + ",,,,,$"},
-            {"^\"" + name + "_Offset\",,-?%float,-?%float,us,,,,,$", MR_Next},
+            {"^\"" + name + "_Offset\",,%float,%float,us,,,,,$", MR_Next},
             {"^\"" + name + "_RMS\",,%float,%float,,,,,,$", MR_Next}});
   for (const auto& value :
        {std::make_pair("_BigO", slope), std::make_pair("_Offset", offset)}) {
     const double expected = value.second;
     AddChecker(name + value.first + "$", [expected](const Results& result) {
-      assert(std::abs(result.GetAs<double>("real_time") - expected) < 1e-6);
+      // CSV reports six significant digits.
+      assert(std::abs(result.GetAs<double>("real_time") - expected) < 1e-5);
     });
   }
   return 0;
 }
 
 const int auto_offset = CheckOffsetFit("BM_OffsetAuto", "N", 2, 5, 0);
+// The unconstrained fit is 2*N^2 - 1. At zero offset the slope is 25/13.
 const int custom_offset =
-    CheckOffsetFit("BM_OffsetCustom", lambda_big_o_n, 2, -1, 0);
+    CheckOffsetFit("BM_OffsetCustom", lambda_big_o_n, 25.0 / 13.0, 0, 5);
 // Equal curve values identify only the mean duration. RMSE / mean = 4 / 10.
 const int constant_n_offset =
     CheckOffsetFit("BM_OffsetConstantN", "N", 0, 10, 40);
@@ -502,7 +503,7 @@ ADD_CASES(TC_JSONOut,
            {"\"aggregate_name\": \"Offset\",$"},
            {"\"aggregate_unit\": \"time\",$", MR_Next},
            {"\"real_time\": %float,$", MR_Next},
-           {"\"cpu_time\": -?%float,$", MR_Next},
+           {"\"cpu_time\": %float,$", MR_Next},
            {"\"time_unit\": \"us\"$", MR_Next}});
 
 }  // end namespace

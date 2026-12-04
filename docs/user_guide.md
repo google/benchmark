@@ -869,8 +869,9 @@ BENCHMARK(BM_StringCompare)
 `ComplexityWithOffset` accepts the same curves and custom functions as
 `Complexity`, and selects a curve automatically when called without arguments.
 The additional `Offset` row gives the fitted intercept in the family's time
-unit for real and CPU time separately. The intercept is an extrapolation and
-can be negative. If all sampled curve values are equal, the offset is the mean
+unit for real and CPU time separately. If the fit would give a negative
+offset, the offset is set to zero and the coefficient is fitted through the
+origin. If all sampled curve values are equal, the offset is the mean
 time and the coefficient is zero. Use several distinct input sizes when
 comparing curves. Two points alone cannot distinguish curves that interpolate
 them exactly.
