@@ -13,7 +13,10 @@ namespace internal {
 
 class ThreadManager {
  public:
-  explicit ThreadManager(int num_threads) : start_stop_barrier_(num_threads) {}
+  explicit ThreadManager(int num_threads)
+      : num_threads_(num_threads), start_stop_barrier_(num_threads) {}
+
+  int num_threads() const { return num_threads_; }
 
   Mutex& GetBenchmarkMutex() const RETURN_CAPABILITY(benchmark_mutex_) {
     return benchmark_mutex_;
@@ -37,6 +40,7 @@ class ThreadManager {
   GUARDED_BY(GetBenchmarkMutex()) Result results;
 
  private:
+  const int num_threads_;
   mutable Mutex benchmark_mutex_;
   Barrier start_stop_barrier_;
 };

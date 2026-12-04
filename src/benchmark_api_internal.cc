@@ -3,6 +3,7 @@
 #include <cinttypes>
 
 #include "string_util.h"
+#include "thread_manager.h"
 
 namespace benchmark {
 namespace internal {
@@ -94,24 +95,29 @@ State BenchmarkInstance::Run(
     internal::ThreadManager* manager,
     internal::PerfCountersMeasurement* perf_counters_measurement,
     ProfilerManager* profiler_manager) const {
-  State st(name_.function_name, iters, args_, thread_id, threads_, timer,
+  const int n_threads = manager != nullptr ? manager->num_threads() : threads_;
+  State st(name_.function_name, iters, args_, thread_id, n_threads, timer,
            manager, perf_counters_measurement, profiler_manager);
   benchmark_.Run(st);
   return st;
 }
 
-void BenchmarkInstance::Setup() const {
+void BenchmarkInstance::Setup(const internal::ThreadManager* manager) const {
   if (setup_ != nullptr) {
-    State st(name_.function_name, /*iters*/ 1, args_, /*thread_id*/ 0, threads_,
-             nullptr, nullptr, nullptr, nullptr);
+    const int n_threads =
+        manager != nullptr ? manager->num_threads() : threads_;
+    State st(name_.function_name, /*iters*/ 1, args_, /*thread_id*/ 0,
+             n_threads, nullptr, nullptr, nullptr, nullptr);
     setup_(st);
   }
 }
 
-void BenchmarkInstance::Teardown() const {
+void BenchmarkInstance::Teardown(const internal::ThreadManager* manager) const {
   if (teardown_ != nullptr) {
-    State st(name_.function_name, /*iters*/ 1, args_, /*thread_id*/ 0, threads_,
-             nullptr, nullptr, nullptr, nullptr);
+    const int n_threads =
+        manager != nullptr ? manager->num_threads() : threads_;
+    State st(name_.function_name, /*iters*/ 1, args_, /*thread_id*/ 0,
+             n_threads, nullptr, nullptr, nullptr, nullptr);
     teardown_(st);
   }
 }
