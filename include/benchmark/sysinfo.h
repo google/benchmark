@@ -20,9 +20,11 @@
 #pragma warning(disable : 4251)
 #endif
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
+#include "benchmark/export.h"
 #include "benchmark/macros.h"
 
 namespace benchmark {
@@ -35,13 +37,23 @@ struct BENCHMARK_EXPORT CPUInfo {
     int num_sharing;
   };
 
+  struct FrequencyGroup {
+    int num_cpus;
+    int64_t max_khz;
+  };
+
   enum Scaling { UNKNOWN, ENABLED, DISABLED };
 
   int num_cpus;
   Scaling scaling;
+  // Platform frequency estimate in Hz, or the highest configured maximum
+  // when online CPUs have different limits.
   double cycles_per_second;
   std::vector<CacheInfo> caches;
   std::vector<double> load_avg;
+  // Online CPUs grouped by configured maximum frequency, highest first.
+  // Empty when a complete set of maxima is unavailable.
+  std::vector<FrequencyGroup> frequency_groups;
 
   static const CPUInfo& Get();
 
