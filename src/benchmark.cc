@@ -483,7 +483,9 @@ void RunBenchmarks(const std::vector<BenchmarkInstance>& benchmarks,
       if (const auto* reports_for_family = runner.GetReportsForFamily()) {
         if (reports_for_family->num_runs_done ==
             reports_for_family->num_runs_total) {
-          auto additional_run_stats = ComputeBigO(reports_for_family->Runs);
+          auto additional_run_stats = ComputeBigO(
+              reports_for_family->Runs,
+              benchmarks[repetition_index].complexity_offset_mode());
           run_results.aggregates_only.insert(run_results.aggregates_only.end(),
                                              additional_run_stats.begin(),
                                              additional_run_stats.end());

@@ -33,9 +33,8 @@ void CheckAggregate(const Run& run, const char* name, double wall, double cpu) {
       << run.GetAdjustedCPUTime();
 }
 
-void CheckClockFits(benchmark::BigO curve, const Sizes& sizes,
-                    const Times& wall, const Times& cpu, Fit expected_wall,
-                    Fit expected_cpu) {
+std::vector<Run> MakeReports(benchmark::BigO curve, const Sizes& sizes,
+                             const Times& wall, const Times& cpu) {
   std::vector<Run> reports(sizes.size());
   for (std::size_t i = 0; i < reports.size(); ++i) {
     Run& run = reports[i];
@@ -47,17 +46,45 @@ void CheckClockFits(benchmark::BigO curve, const Sizes& sizes,
     run.time_unit = benchmark::kSecond;
     run.complexity = curve;
     run.complexity_n = benchmark::OptionalComplexityN(sizes[i]);
-    run.complexity_with_offset = true;
     run.real_accumulated_time = wall[i];
     run.cpu_accumulated_time = cpu[i];
   }
+  return reports;
+}
 
-  const auto fit = benchmark::ComputeBigO(reports);
+void CheckClockFits(benchmark::BigO curve, const Sizes& sizes,
+                    const Times& wall, const Times& cpu, Fit expected_wall,
+                    Fit expected_cpu) {
+  const auto reports = MakeReports(curve, sizes, wall, cpu);
+  const auto fit = benchmark::ComputeBigO(
+      reports, benchmark::internal::ComplexityOffsetMode::kFitNonNegative);
   BM_CHECK_EQ(fit.size(), 3u);
+  BM_CHECK(fit[0].is_complexity_report());
+  BM_CHECK(fit[1].is_complexity_report());
+  BM_CHECK(fit[2].is_complexity_report());
   CheckAggregate(fit[0], "BigO", expected_wall.coefficient,
                  expected_cpu.coefficient);
   CheckAggregate(fit[1], "Offset", expected_wall.offset, expected_cpu.offset);
   CheckAggregate(fit[2], "RMS", expected_wall.rms, expected_cpu.rms);
+}
+
+void CheckFixedZeroMatchesConstrainedOffset() {
+  const Sizes sizes = {1, 2, 4};
+  // Negative unconstrained intercept (2*x - 1) and zero intercept (2*x).
+  for (const Times& times : {Times{1, 7, 31}, Times{2, 8, 32}}) {
+    const auto reports = MakeReports(benchmark::oNSquared, sizes, times, times);
+    const auto fixed = benchmark::ComputeBigO(
+        reports, benchmark::internal::ComplexityOffsetMode::kFixedZero);
+    const auto fitted = benchmark::ComputeBigO(
+        reports, benchmark::internal::ComplexityOffsetMode::kFitNonNegative);
+    BM_CHECK_EQ(fixed.size(), 2u);
+    BM_CHECK_EQ(fitted.size(), 3u);
+    CheckAggregate(fitted[0], "BigO", fixed[0].GetAdjustedRealTime(),
+                   fixed[0].GetAdjustedCPUTime());
+    CheckAggregate(fitted[1], "Offset", 0.0, 0.0);
+    CheckAggregate(fitted[2], "RMS", fixed[1].GetAdjustedRealTime(),
+                   fixed[1].GetAdjustedCPUTime());
+  }
 }
 
 void CheckIndependentClocks() {
@@ -94,5 +121,6 @@ void CheckLargeNearbySizes() {
 
 int main() {
   CheckIndependentClocks();
+  CheckFixedZeroMatchesConstrainedOffset();
   CheckLargeNearbySizes();
 }

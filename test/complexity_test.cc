@@ -463,6 +463,25 @@ BENCHMARK(BM_Offset)
     ->UseManualTime()
     ->Unit(benchmark::kMicrosecond)
     ->ComplexityWithOffset(benchmark::oN);
+BENCHMARK(BM_Offset)
+    ->Name("BM_OffsetReset")
+    ->Args({1, 2})
+    ->Args({2, 4})
+    ->Iterations(1)
+    ->UseManualTime()
+    ->Unit(benchmark::kMicrosecond)
+    ->ComplexityWithOffset(benchmark::oN)
+    ->Complexity(benchmark::oN);
+BENCHMARK(BM_Offset)
+    ->Name("BM_UserOffsetStat")
+    ->Args({1, 5})
+    ->Iterations(1)
+    ->Repetitions(2)
+    ->UseManualTime()
+    ->Unit(benchmark::kMicrosecond)
+    ->ComputeStatistics("Offset", [](const std::vector<double>& v) {
+      return v.front();
+    });
 
 int CheckOffsetFit(const std::string& benchmark_name, const std::string& curve,
                    double slope, double offset, int rms_percent) {
@@ -505,6 +524,41 @@ ADD_CASES(TC_JSONOut,
            {"\"real_time\": %float,$", MR_Next},
            {"\"cpu_time\": %float,$", MR_Next},
            {"\"time_unit\": \"us\"$", MR_Next}});
+
+// Switching back to Complexity() omits the Offset row.
+ADD_CASES(
+    TC_ConsoleOut,
+    {{"^BM_OffsetReset/iterations:1/manual_time_BigO"
+      "[ ]+-?[0-9]+([.][0-9]+)?e[+-]?[0-9]+ N"
+      "[ ]+-?[0-9]+([.][0-9]+)?e[+-]?[0-9]+ N[ ]*$"},
+     {"^BM_OffsetReset/iterations:1/manual_time_RMS[ ]+0 %[ ]+[0-9]+ %[ ]*$",
+      MR_Next}});
+ADD_CASES(TC_CSVOut,
+          {{"^\"BM_OffsetReset/iterations:1/manual_time_BigO\",,%float,%float,N,,,,,$"},
+           {"^\"BM_OffsetReset/iterations:1/manual_time_RMS\",,%float,%float,,,,,,$",
+            MR_Next}});
+
+// A user statistic named "Offset" is not a complexity report and keeps its
+// iteration count across console, CSV, and JSON output.
+ADD_CASES(
+    TC_ConsoleOut,
+    {{"^BM_UserOffsetStat/1/5/iterations:1/repeats:2/manual_time_Offset[ ]+%float us[ ]+%float us[ ]+2$"}});
+ADD_CASES(
+    TC_CSVOut,
+    {{"^\"BM_UserOffsetStat/1/5/iterations:1/repeats:2/manual_time_Offset\",2,%float,%float,us,,,,,$"}});
+ADD_CASES(
+    TC_JSONOut,
+    {{"\"name\": \"BM_UserOffsetStat/1/5/iterations:1/repeats:2/manual_time_Offset\",$"},
+     {"\"family_index\": [0-9]+,$", MR_Next},
+     {"\"per_family_instance_index\": 0,$", MR_Next},
+     {"\"run_name\": \"BM_UserOffsetStat/1/5/iterations:1/repeats:2/manual_time\",$",
+      MR_Next},
+     {"\"run_type\": \"aggregate\",$", MR_Next},
+     {"\"repetitions\": 2,$", MR_Next},
+     {"\"threads\": 1,$", MR_Next},
+     {"\"aggregate_name\": \"Offset\",$", MR_Next},
+     {"\"aggregate_unit\": \"time\",$", MR_Next},
+     {"\"iterations\": 2,$", MR_Next}});
 
 }  // end namespace
 

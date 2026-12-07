@@ -119,7 +119,7 @@ void CSVReporter::PrintRunData(const Run& run) {
     return;
   }
 
-  if (!run.IsComplexityReport()) {
+  if (!run.is_complexity_report()) {
     Out << run.iterations;
   }
   Out << ",";

@@ -78,16 +78,19 @@ class BENCHMARK_EXPORT BenchmarkReporter {
           cpu_accumulated_time(0),
           max_heapbytes_used(0),
           use_real_time_for_initial_big_o(false),
-          complexity_with_offset(false),
           complexity(oNone),
           complexity_lambda(),
           statistics(),
           report_big_o(false),
           report_rms(false),
-          report_offset(false),
           allocs_per_iter(0.0) {}
 
     std::string benchmark_name() const;
+    bool is_complexity_report() const {
+      return report_big_o || report_rms ||
+             (run_type == RT_Aggregate && complexity != oNone &&
+              iterations == 0 && aggregate_name == "Offset");
+    }
     BenchmarkName run_name;
     int64_t family_index;
     int64_t per_family_instance_index;
@@ -111,17 +114,12 @@ class BENCHMARK_EXPORT BenchmarkReporter {
 
     double max_heapbytes_used;
     bool use_real_time_for_initial_big_o;
-    bool complexity_with_offset;
     BigO complexity;
     BigOFunc* complexity_lambda;
     OptionalComplexityN complexity_n;
     const std::vector<internal::Statistics>* statistics;
     bool report_big_o;
     bool report_rms;
-    bool report_offset;
-    bool IsComplexityReport() const {
-      return report_big_o || report_rms || report_offset;
-    }
     UserCounters counters;
     MemoryManager::Result memory_result;
     double allocs_per_iter;

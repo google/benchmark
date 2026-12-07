@@ -77,155 +77,137 @@ std::string GetBigOString(BigO complexity) {
 
 namespace {
 
-// Fit time = coef * curve(N) + offset. Work with differences from the first
-// observation so nearby large curve values can be centered accurately.
-LeastSq MinimalLeastSqWithOffset(const std::vector<ComplexityN>& n,
-                                 const std::vector<double>& time,
-                                 BigOFunc* fitting_curve) {
-  const double count = static_cast<double>(n.size());
-  const double first_curve = fitting_curve(n.front());
-  const double first_time = time.front();
-  std::vector<double> curve_deltas(n.size());
-  double mean_curve_delta = 0.0;
-  double mean_time_delta = 0.0;
-  for (size_t i = 1; i < n.size(); ++i) {
-    curve_deltas[i] = fitting_curve(n[i]) - first_curve;
-    mean_curve_delta += curve_deltas[i];
-    mean_time_delta += time[i] - first_time;
-  }
-  mean_curve_delta /= count;
-  mean_time_delta /= count;
-
+double FitSlope(const std::vector<double>& x, const std::vector<double>& y) {
   double sum_xx = 0.0;
   double sum_xy = 0.0;
-  for (size_t i = 0; i < n.size(); ++i) {
-    curve_deltas[i] -= mean_curve_delta;
-    sum_xx += curve_deltas[i] * curve_deltas[i];
-    sum_xy += curve_deltas[i] * ((time[i] - first_time) - mean_time_delta);
+  for (size_t i = 0; i < x.size(); ++i) {
+    sum_xx += x[i] * x[i];
+    sum_xy += x[i] * y[i];
   }
-
-  LeastSq result;
-  result.complexity = oLambda;
-  // With a constant predictor only the mean time is identifiable.
-  result.coef = std::fpclassify(sum_xx) == FP_ZERO ? 0.0 : sum_xy / sum_xx;
-  result.offset = std::fma(-result.coef, first_curve, first_time) +
-                  std::fma(-result.coef, mean_curve_delta, mean_time_delta);
-
-  double rms = 0.0;
-  for (size_t i = 0; i < n.size(); ++i) {
-    const double centered_time = (time[i] - first_time) - mean_time_delta;
-    const double residual = centered_time - result.coef * curve_deltas[i];
-    rms += residual * residual;
-  }
-  const double mean_time = first_time + mean_time_delta;
-  result.rms = std::fpclassify(mean_time) == FP_ZERO
-                   ? 0.0
-                   : std::sqrt(rms / count) / mean_time;
-  return result;
+  return std::fpclassify(sum_xx) == FP_ZERO ? 0.0 : sum_xy / sum_xx;
 }
 
-// Find the coefficient for the high-order term in the running time, by
-// minimizing the sum of squares of relative error, for the fitting curve
-// given by the lambda expression.
-//   - n             : Vector containing the size of the benchmark tests.
-//   - time          : Vector containing the times for the benchmark tests.
-//   - fitting_curve : lambda expression (e.g. [](ComplexityN n) {return n; };).
-
-// For a deeper explanation on the algorithm logic, please refer to
+// Fit time = coef * curve(N) + offset.
+// In kFitNonNegative mode, first fit centered around the sample mean (shifted
+// by the first observation so large, closely spaced curve values stay
+// accurate). When the unconstrained intercept is nonpositive—or in kFixedZero
+// mode—use the same slope and RMS formulas in uncentered coordinates with
+// offset = 0.0.
+//
+// For background on linear least squares, see:
 // https://en.wikipedia.org/wiki/Least_squares#Least_squares,_regression_analysis_and_statistics
+class ComplexityFitter {
+ public:
+  explicit ComplexityFitter(internal::ComplexityOffsetMode offset_mode)
+      : offset_mode_(offset_mode) {}
 
-LeastSq MinimalLeastSq(const std::vector<ComplexityN>& n,
-                       const std::vector<double>& time, BigOFunc* fitting_curve,
-                       bool with_offset) {
-  if (with_offset) {
-    const LeastSq fit = MinimalLeastSqWithOffset(n, time, fitting_curve);
-    if (fit.offset > 0.0) {
-      return fit;
+  LeastSq Fit(const std::vector<ComplexityN>& n,
+              const std::vector<double>& time, BigOFunc* fitting_curve) const {
+    const double count = static_cast<double>(n.size());
+    std::vector<double> curve_values(n.size());
+    double sum_time = 0.0;
+    for (size_t i = 0; i < n.size(); ++i) {
+      curve_values[i] = fitting_curve(n[i]);
+      sum_time += time[i];
     }
-    // With a nonpositive intercept the constrained minimum is at zero.
-    // Refit through the origin to get the coefficient and RMS at that boundary.
-  }
-  double sigma_gn_squared = 0.0;
-  double sigma_time = 0.0;
-  double sigma_time_gn = 0.0;
 
-  // Calculate least square fitting parameter
-  for (size_t i = 0; i < n.size(); ++i) {
-    double gn_i = fitting_curve(n[i]);
-    sigma_gn_squared += gn_i * gn_i;
-    sigma_time += time[i];
-    sigma_time_gn += time[i] * gn_i;
-  }
+    LeastSq result;
+    result.complexity = oLambda;
+    const std::vector<double>* fit_x = &curve_values;
+    const std::vector<double>* fit_y = &time;
+    std::vector<double> centered_x;
+    std::vector<double> centered_y;
+    double mean_time = sum_time / count;
 
-  LeastSq result;
-  result.complexity = oLambda;
+    if (offset_mode_ == internal::ComplexityOffsetMode::kFitNonNegative) {
+      const double first_x = curve_values.front();
+      const double first_y = time.front();
+      centered_x.resize(n.size());
+      centered_y.resize(n.size());
+      double mean_dx = 0.0;
+      double mean_dy = 0.0;
+      for (size_t i = 1; i < n.size(); ++i) {
+        centered_x[i] = curve_values[i] - first_x;
+        centered_y[i] = time[i] - first_y;
+        mean_dx += centered_x[i];
+        mean_dy += centered_y[i];
+      }
+      mean_dx /= count;
+      mean_dy /= count;
+      for (size_t i = 0; i < n.size(); ++i) {
+        centered_x[i] -= mean_dx;
+        centered_y[i] -= mean_dy;
+      }
 
-  // Calculate complexity.
-  result.coef = std::fpclassify(sigma_gn_squared) == FP_ZERO
-                    ? 0.0
-                    : (sigma_time_gn / sigma_gn_squared);
-
-  // Calculate RMS
-  double rms = 0.0;
-  for (size_t i = 0; i < n.size(); ++i) {
-    double fit = result.coef * fitting_curve(n[i]);
-    rms += std::pow((time[i] - fit), 2);
-  }
-
-  // Normalized RMS by the mean of the observed values
-  double mean = sigma_time / static_cast<double>(n.size());
-  result.rms = std::fpclassify(mean) == FP_ZERO
-                   ? 0.0
-                   : std::sqrt(rms / static_cast<double>(n.size())) / mean;
-
-  return result;
-}
-
-// Find the coefficient for the high-order term in the running time, by
-// minimizing the sum of squares of relative error.
-//   - n          : Vector containing the size of the benchmark tests.
-//   - time       : Vector containing the times for the benchmark tests.
-//   - complexity : If different than oAuto, the fitting curve will stick to
-//                  this one. If it is oAuto, it will be calculated the best
-//                  fitting curve.
-LeastSq MinimalLeastSq(const std::vector<ComplexityN>& n,
-                       const std::vector<double>& time, const BigO complexity,
-                       bool with_offset) {
-  BM_CHECK_EQ(n.size(), time.size());
-  BM_CHECK_GE(n.size(), 2);  // Do not compute fitting curve is less than two
-                             // benchmark runs are given
-  BM_CHECK_NE(complexity, oNone);
-
-  LeastSq best_fit;
-
-  if (complexity == oAuto) {
-    std::vector<BigO> fit_curves = {oLogN, oN, oNLogN, oNSquared, oNCubed};
-
-    // Take o1 as default best fitting curve
-    best_fit = MinimalLeastSq(n, time, FittingCurve(o1), with_offset);
-    best_fit.complexity = o1;
-
-    // Compute all possible fitting curves and stick to the best one
-    for (const auto& fit : fit_curves) {
-      LeastSq current_fit =
-          MinimalLeastSq(n, time, FittingCurve(fit), with_offset);
-      if (current_fit.rms < best_fit.rms) {
-        best_fit = current_fit;
-        best_fit.complexity = fit;
+      const double coef = FitSlope(centered_x, centered_y);
+      const double offset =
+          std::fma(-coef, first_x, first_y) + std::fma(-coef, mean_dx, mean_dy);
+      if (offset > 0.0) {
+        result.coef = coef;
+        result.offset = offset;
+        fit_x = &centered_x;
+        fit_y = &centered_y;
+        mean_time = first_y + mean_dy;
       }
     }
-  } else {
-    best_fit = MinimalLeastSq(n, time, FittingCurve(complexity), with_offset);
-    best_fit.complexity = complexity;
+
+    if (fit_x == &curve_values) {
+      result.coef = FitSlope(*fit_x, *fit_y);
+      result.offset = 0.0;
+    }
+
+    double sum_sq_err = 0.0;
+    for (size_t i = 0; i < n.size(); ++i) {
+      const double residual = (*fit_y)[i] - result.coef * (*fit_x)[i];
+      sum_sq_err += residual * residual;
+    }
+    result.rms = std::fpclassify(mean_time) == FP_ZERO
+                     ? 0.0
+                     : std::sqrt(sum_sq_err / count) / mean_time;
+    return result;
   }
 
-  return best_fit;
-}
+  LeastSq Fit(const std::vector<ComplexityN>& n,
+              const std::vector<double>& time, const BigO complexity) const {
+    BM_CHECK_EQ(n.size(), time.size());
+    BM_CHECK_GE(n.size(), 2);  // Do not compute fitting curve if less than two
+                               // benchmark runs are given
+    BM_CHECK_NE(complexity, oNone);
+
+    LeastSq best_fit;
+
+    if (complexity == oAuto) {
+      std::vector<BigO> fit_curves = {oLogN, oN, oNLogN, oNSquared, oNCubed};
+
+      // Take o1 as default best fitting curve
+      best_fit = Fit(n, time, FittingCurve(o1));
+      best_fit.complexity = o1;
+
+      // Compute all possible fitting curves and stick to the best one
+      for (const auto& fit : fit_curves) {
+        LeastSq current_fit = Fit(n, time, FittingCurve(fit));
+        if (current_fit.rms < best_fit.rms) {
+          best_fit = current_fit;
+          best_fit.complexity = fit;
+        }
+      }
+    } else {
+      best_fit = Fit(n, time, FittingCurve(complexity));
+      best_fit.complexity = complexity;
+    }
+
+    return best_fit;
+  }
+
+ private:
+  internal::ComplexityOffsetMode offset_mode_;
+};
 
 }  // end namespace
 
 std::vector<BenchmarkReporter::Run> ComputeBigO(
-    const std::vector<BenchmarkReporter::Run>& reports) {
+    const std::vector<BenchmarkReporter::Run>& reports,
+    internal::ComplexityOffsetMode offset_mode) {
   typedef BenchmarkReporter::Run Run;
   std::vector<Run> results;
 
@@ -249,26 +231,24 @@ std::vector<BenchmarkReporter::Run> ComputeBigO(
 
   LeastSq result_cpu;
   LeastSq result_real;
-  const bool with_offset = reports[0].complexity_with_offset;
+  const ComplexityFitter fitter(offset_mode);
 
   if (reports[0].complexity == oLambda) {
-    result_cpu =
-        MinimalLeastSq(n, cpu_time, reports[0].complexity_lambda, with_offset);
-    result_real =
-        MinimalLeastSq(n, real_time, reports[0].complexity_lambda, with_offset);
+    result_cpu = fitter.Fit(n, cpu_time, reports[0].complexity_lambda);
+    result_real = fitter.Fit(n, real_time, reports[0].complexity_lambda);
   } else {
     const BigO* InitialBigO = &reports[0].complexity;
     const bool use_real_time_for_initial_big_o =
         reports[0].use_real_time_for_initial_big_o;
     if (use_real_time_for_initial_big_o) {
-      result_real = MinimalLeastSq(n, real_time, *InitialBigO, with_offset);
+      result_real = fitter.Fit(n, real_time, *InitialBigO);
       InitialBigO = &result_real.complexity;
       // The Big-O complexity for CPU time must have the same Big-O function!
     }
-    result_cpu = MinimalLeastSq(n, cpu_time, *InitialBigO, with_offset);
+    result_cpu = fitter.Fit(n, cpu_time, *InitialBigO);
     InitialBigO = &result_cpu.complexity;
     if (!use_real_time_for_initial_big_o) {
-      result_real = MinimalLeastSq(n, real_time, *InitialBigO, with_offset);
+      result_real = fitter.Fit(n, real_time, *InitialBigO);
     }
   }
 
@@ -293,7 +273,6 @@ std::vector<BenchmarkReporter::Run> ComputeBigO(
   big_o.cpu_accumulated_time = result_cpu.coef;
   big_o.report_big_o = true;
   big_o.complexity = result_cpu.complexity;
-  big_o.complexity_with_offset = with_offset;
   big_o.time_unit = reports[0].time_unit;
 
   // All the time results are reported after being multiplied by the
@@ -320,17 +299,15 @@ std::vector<BenchmarkReporter::Run> ComputeBigO(
   rms.cpu_accumulated_time = result_cpu.rms / multiplier;
   rms.report_rms = true;
   rms.complexity = result_cpu.complexity;
-  rms.complexity_with_offset = with_offset;
   // don't forget to keep the time unit, or we won't be able to
   // recover the correct value.
   rms.time_unit = reports[0].time_unit;
 
   results.push_back(big_o);
-  if (with_offset) {
+  if (offset_mode == internal::ComplexityOffsetMode::kFitNonNegative) {
     Run offset = big_o;
     offset.aggregate_name = "Offset";
     offset.report_big_o = false;
-    offset.report_offset = true;
     offset.real_accumulated_time = result_real.offset;
     offset.cpu_accumulated_time = result_cpu.offset;
     results.push_back(offset);

@@ -31,7 +31,9 @@ namespace benchmark {
 // If 'reports.size() < 2' an empty vector is returned.
 BENCHMARK_EXPORT
 std::vector<BenchmarkReporter::Run> ComputeBigO(
-    const std::vector<BenchmarkReporter::Run>& reports);
+    const std::vector<BenchmarkReporter::Run>& reports,
+    internal::ComplexityOffsetMode offset_mode =
+        internal::ComplexityOffsetMode::kFixedZero);
 
 // This data structure will contain the result returned by MinimalLeastSq
 //   - coef        : Estimated coefficient for the high-order term as

@@ -137,7 +137,7 @@ void ConsoleReporter::PrintRunData(const Run& result) {
   PrinterFn* printer = (output_options_ & OO_Color) != 0
                            ? static_cast<PrinterFn*>(ColorPrintf)
                            : IgnoreColorPrint;
-  auto name_color = result.IsComplexityReport() ? COLOR_BLUE : COLOR_GREEN;
+  auto name_color = result.is_complexity_report() ? COLOR_BLUE : COLOR_GREEN;
   printer(Out, name_color, "%-*s ", static_cast<int>(name_field_width_),
           result.benchmark_name().c_str());
 
@@ -181,7 +181,7 @@ void ConsoleReporter::PrintRunData(const Run& result) {
             (100. * result.cpu_accumulated_time), "%");
   }
 
-  if (!result.IsComplexityReport()) {
+  if (!result.is_complexity_report()) {
     printer(Out, COLOR_CYAN, "%10lld", result.iterations);
   }
 

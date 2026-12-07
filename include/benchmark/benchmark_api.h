@@ -162,6 +162,9 @@ class BENCHMARK_EXPORT Benchmark {
   friend class internal::BenchmarkFamilies;
   friend class internal::BenchmarkInstance;
 
+  Benchmark* SetComplexity(BigO complexity, BigOFunc* complexity_lambda,
+                           internal::ComplexityOffsetMode offset_mode);
+
   std::string name_;
   internal::AggregationReportMode aggregation_report_mode_;
   std::vector<std::string> arg_names_;
@@ -178,7 +181,7 @@ class BENCHMARK_EXPORT Benchmark {
   bool measure_process_cpu_time_;
   bool use_real_time_;
   bool use_manual_time_;
-  bool complexity_with_offset_;
+  internal::ComplexityOffsetMode complexity_offset_mode_;
   BigO complexity_;
   BigOFunc* complexity_lambda_;
   std::vector<internal::Statistics> statistics_;

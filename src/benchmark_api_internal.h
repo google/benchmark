@@ -34,7 +34,9 @@ class BenchmarkInstance {
   bool use_real_time() const { return use_real_time_; }
   bool use_manual_time() const { return use_manual_time_; }
   BigO complexity() const { return complexity_; }
-  bool complexity_with_offset() const { return complexity_with_offset_; }
+  ComplexityOffsetMode complexity_offset_mode() const {
+    return complexity_offset_mode_;
+  }
   BigOFunc* complexity_lambda() const { return complexity_lambda_; }
   const std::vector<Statistics>& statistics() const { return statistics_; }
   int repetitions() const { return repetitions_; }
@@ -64,7 +66,7 @@ class BenchmarkInstance {
   bool measure_process_cpu_time_;
   bool use_real_time_;
   bool use_manual_time_;
-  bool complexity_with_offset_;
+  ComplexityOffsetMode complexity_offset_mode_;
   BigO complexity_;
   BigOFunc* complexity_lambda_;
   UserCounters counters_;
