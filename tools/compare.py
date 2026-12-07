@@ -7,10 +7,13 @@ compare.py - versatile benchmark output compare tool
 """
 
 import argparse
+import gc
+import io
 import json
 import os
 import sys
 import unittest
+import warnings
 from argparse import ArgumentParser
 from unittest.mock import patch
 
@@ -22,8 +25,12 @@ def check_inputs(in1, in2, flags):
     """
     Perform checking on the user provided inputs and diagnose any abnormalities
     """
-    in1_kind, _ = util.classify_input_file(in1)
-    in2_kind, _ = util.classify_input_file(in2)
+    try:
+        in1_kind = util.check_input_file(in1)
+        in2_kind = util.check_input_file(in2)
+    except OSError as exc:
+        print(f"Invalid input file: {exc}")
+        sys.exit(1)
     output_file = util.find_benchmark_flag("--benchmark_out=", flags)
     output_type = util.find_benchmark_flag("--benchmark_out_format=", flags)
     if (
@@ -177,7 +184,7 @@ def create_parser():
     baseline.add_argument(
         "test_baseline",
         metavar="test_baseline",
-        type=argparse.FileType("r"),
+        type=str,
         nargs=1,
         help="A benchmark executable or JSON output file",
     )
@@ -187,7 +194,7 @@ def create_parser():
     contender.add_argument(
         "test_contender",
         metavar="test_contender",
-        type=argparse.FileType("r"),
+        type=str,
         nargs=1,
         help="A benchmark executable or JSON output file",
     )
@@ -205,7 +212,7 @@ def create_parser():
     baseline.add_argument(
         "test",
         metavar="test",
-        type=argparse.FileType("r"),
+        type=str,
         nargs=1,
         help="A benchmark executable or JSON output file",
     )
@@ -244,7 +251,7 @@ def create_parser():
     baseline.add_argument(
         "test_baseline",
         metavar="test_baseline",
-        type=argparse.FileType("r"),
+        type=str,
         nargs=1,
         help="A benchmark executable or JSON output file",
     )
@@ -261,7 +268,7 @@ def create_parser():
     contender.add_argument(
         "test_contender",
         metavar="test_contender",
-        type=argparse.FileType("r"),
+        type=str,
         nargs=1,
         help=(
             "The second benchmark executable or JSON output file, that will be"
@@ -296,8 +303,8 @@ def main():
     benchmark_options = args.benchmark_options
 
     if args.mode == "benchmarks":
-        test_baseline = args.test_baseline[0].name
-        test_contender = args.test_contender[0].name
+        test_baseline = args.test_baseline[0]
+        test_contender = args.test_contender[0]
         filter_baseline = ""
         filter_contender = ""
 
@@ -305,8 +312,8 @@ def main():
 
         description = "Comparing %s to %s" % (test_baseline, test_contender)
     elif args.mode == "filters":
-        test_baseline = args.test[0].name
-        test_contender = args.test[0].name
+        test_baseline = args.test[0]
+        test_contender = args.test[0]
         filter_baseline = args.filter_baseline[0]
         filter_contender = args.filter_contender[0]
 
@@ -316,11 +323,11 @@ def main():
         description = "Comparing %s to %s (from %s)" % (
             filter_baseline,
             filter_contender,
-            args.test[0].name,
+            args.test[0],
         )
     elif args.mode == "benchmarksfiltered":
-        test_baseline = args.test_baseline[0].name
-        test_contender = args.test_contender[0].name
+        test_baseline = args.test_baseline[0]
+        test_contender = args.test_contender[0]
         filter_baseline = args.filter_baseline[0]
         filter_contender = args.filter_contender[0]
 
@@ -407,8 +414,8 @@ class TestParser(unittest.TestCase):
         self.assertFalse(parsed.display_aggregates_only)
         self.assertTrue(parsed.utest)
         self.assertEqual(parsed.mode, "benchmarks")
-        self.assertEqual(parsed.test_baseline[0].name, self.testInput0)
-        self.assertEqual(parsed.test_contender[0].name, self.testInput1)
+        self.assertEqual(parsed.test_baseline[0], self.testInput0)
+        self.assertEqual(parsed.test_contender[0], self.testInput1)
         self.assertFalse(parsed.benchmark_options)
 
     def test_benchmarks_basic_without_utest(self):
@@ -419,8 +426,8 @@ class TestParser(unittest.TestCase):
         self.assertFalse(parsed.utest)
         self.assertEqual(parsed.utest_alpha, 0.05)
         self.assertEqual(parsed.mode, "benchmarks")
-        self.assertEqual(parsed.test_baseline[0].name, self.testInput0)
-        self.assertEqual(parsed.test_contender[0].name, self.testInput1)
+        self.assertEqual(parsed.test_baseline[0], self.testInput0)
+        self.assertEqual(parsed.test_contender[0], self.testInput1)
         self.assertFalse(parsed.benchmark_options)
 
     def test_benchmarks_basic_display_aggregates_only(self):
@@ -430,8 +437,8 @@ class TestParser(unittest.TestCase):
         self.assertTrue(parsed.display_aggregates_only)
         self.assertTrue(parsed.utest)
         self.assertEqual(parsed.mode, "benchmarks")
-        self.assertEqual(parsed.test_baseline[0].name, self.testInput0)
-        self.assertEqual(parsed.test_contender[0].name, self.testInput1)
+        self.assertEqual(parsed.test_baseline[0], self.testInput0)
+        self.assertEqual(parsed.test_contender[0], self.testInput1)
         self.assertFalse(parsed.benchmark_options)
 
     def test_benchmarks_basic_with_utest_alpha(self):
@@ -442,8 +449,8 @@ class TestParser(unittest.TestCase):
         self.assertTrue(parsed.utest)
         self.assertEqual(parsed.utest_alpha, 0.314)
         self.assertEqual(parsed.mode, "benchmarks")
-        self.assertEqual(parsed.test_baseline[0].name, self.testInput0)
-        self.assertEqual(parsed.test_contender[0].name, self.testInput1)
+        self.assertEqual(parsed.test_baseline[0], self.testInput0)
+        self.assertEqual(parsed.test_contender[0], self.testInput1)
         self.assertFalse(parsed.benchmark_options)
 
     def test_benchmarks_basic_without_utest_with_utest_alpha(self):
@@ -460,8 +467,8 @@ class TestParser(unittest.TestCase):
         self.assertFalse(parsed.utest)
         self.assertEqual(parsed.utest_alpha, 0.314)
         self.assertEqual(parsed.mode, "benchmarks")
-        self.assertEqual(parsed.test_baseline[0].name, self.testInput0)
-        self.assertEqual(parsed.test_contender[0].name, self.testInput1)
+        self.assertEqual(parsed.test_baseline[0], self.testInput0)
+        self.assertEqual(parsed.test_contender[0], self.testInput1)
         self.assertFalse(parsed.benchmark_options)
 
     def test_benchmarks_with_remainder(self):
@@ -471,8 +478,8 @@ class TestParser(unittest.TestCase):
         self.assertFalse(parsed.display_aggregates_only)
         self.assertTrue(parsed.utest)
         self.assertEqual(parsed.mode, "benchmarks")
-        self.assertEqual(parsed.test_baseline[0].name, self.testInput0)
-        self.assertEqual(parsed.test_contender[0].name, self.testInput1)
+        self.assertEqual(parsed.test_baseline[0], self.testInput0)
+        self.assertEqual(parsed.test_contender[0], self.testInput1)
         self.assertEqual(parsed.benchmark_options, ["d"])
 
     def test_benchmarks_with_remainder_after_doubleminus(self):
@@ -482,8 +489,8 @@ class TestParser(unittest.TestCase):
         self.assertFalse(parsed.display_aggregates_only)
         self.assertTrue(parsed.utest)
         self.assertEqual(parsed.mode, "benchmarks")
-        self.assertEqual(parsed.test_baseline[0].name, self.testInput0)
-        self.assertEqual(parsed.test_contender[0].name, self.testInput1)
+        self.assertEqual(parsed.test_baseline[0], self.testInput0)
+        self.assertEqual(parsed.test_contender[0], self.testInput1)
         self.assertEqual(parsed.benchmark_options, ["e"])
 
     def test_filters_basic(self):
@@ -491,7 +498,7 @@ class TestParser(unittest.TestCase):
         self.assertFalse(parsed.display_aggregates_only)
         self.assertTrue(parsed.utest)
         self.assertEqual(parsed.mode, "filters")
-        self.assertEqual(parsed.test[0].name, self.testInput0)
+        self.assertEqual(parsed.test[0], self.testInput0)
         self.assertEqual(parsed.filter_baseline[0], "c")
         self.assertEqual(parsed.filter_contender[0], "d")
         self.assertFalse(parsed.benchmark_options)
@@ -503,7 +510,7 @@ class TestParser(unittest.TestCase):
         self.assertFalse(parsed.display_aggregates_only)
         self.assertTrue(parsed.utest)
         self.assertEqual(parsed.mode, "filters")
-        self.assertEqual(parsed.test[0].name, self.testInput0)
+        self.assertEqual(parsed.test[0], self.testInput0)
         self.assertEqual(parsed.filter_baseline[0], "c")
         self.assertEqual(parsed.filter_contender[0], "d")
         self.assertEqual(parsed.benchmark_options, ["e"])
@@ -515,7 +522,7 @@ class TestParser(unittest.TestCase):
         self.assertFalse(parsed.display_aggregates_only)
         self.assertTrue(parsed.utest)
         self.assertEqual(parsed.mode, "filters")
-        self.assertEqual(parsed.test[0].name, self.testInput0)
+        self.assertEqual(parsed.test[0], self.testInput0)
         self.assertEqual(parsed.filter_baseline[0], "c")
         self.assertEqual(parsed.filter_contender[0], "d")
         self.assertEqual(parsed.benchmark_options, ["f"])
@@ -527,9 +534,9 @@ class TestParser(unittest.TestCase):
         self.assertFalse(parsed.display_aggregates_only)
         self.assertTrue(parsed.utest)
         self.assertEqual(parsed.mode, "benchmarksfiltered")
-        self.assertEqual(parsed.test_baseline[0].name, self.testInput0)
+        self.assertEqual(parsed.test_baseline[0], self.testInput0)
         self.assertEqual(parsed.filter_baseline[0], "c")
-        self.assertEqual(parsed.test_contender[0].name, self.testInput1)
+        self.assertEqual(parsed.test_contender[0], self.testInput1)
         self.assertEqual(parsed.filter_contender[0], "e")
         self.assertFalse(parsed.benchmark_options)
 
@@ -547,9 +554,9 @@ class TestParser(unittest.TestCase):
         self.assertFalse(parsed.display_aggregates_only)
         self.assertTrue(parsed.utest)
         self.assertEqual(parsed.mode, "benchmarksfiltered")
-        self.assertEqual(parsed.test_baseline[0].name, self.testInput0)
+        self.assertEqual(parsed.test_baseline[0], self.testInput0)
         self.assertEqual(parsed.filter_baseline[0], "c")
-        self.assertEqual(parsed.test_contender[0].name, self.testInput1)
+        self.assertEqual(parsed.test_contender[0], self.testInput1)
         self.assertEqual(parsed.filter_contender[0], "e")
         self.assertEqual(parsed.benchmark_options[0], "f")
 
@@ -568,9 +575,9 @@ class TestParser(unittest.TestCase):
         self.assertFalse(parsed.display_aggregates_only)
         self.assertTrue(parsed.utest)
         self.assertEqual(parsed.mode, "benchmarksfiltered")
-        self.assertEqual(parsed.test_baseline[0].name, self.testInput0)
+        self.assertEqual(parsed.test_baseline[0], self.testInput0)
         self.assertEqual(parsed.filter_baseline[0], "c")
-        self.assertEqual(parsed.test_contender[0].name, self.testInput1)
+        self.assertEqual(parsed.test_contender[0], self.testInput1)
         self.assertEqual(parsed.filter_contender[0], "e")
         self.assertEqual(parsed.benchmark_options[0], "g")
 
@@ -606,6 +613,116 @@ class TestParser(unittest.TestCase):
             ["benchmarks", self.testInput0, self.testInput1]
         )
         self.assertTrue(parsed.color)
+
+    def test_create_parser_no_warnings(self):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            parser = create_parser()
+            parsed = parser.parse_args(
+                ["benchmarks", self.testInput0, self.testInput1]
+            )
+            del parsed
+            gc.collect()
+        relevant = [
+            w
+            for w in caught
+            if issubclass(
+                w.category, (PendingDeprecationWarning, ResourceWarning)
+            )
+        ]
+        self.assertEqual(relevant, [])
+
+
+class TestMainAndInputChecks(unittest.TestCase):
+    def setUp(self):
+        test_inputs = os.path.join(
+            os.path.dirname(os.path.realpath(__file__)), "gbench", "Inputs"
+        )
+        self.testInput0 = os.path.join(test_inputs, "test1_run1.json")
+        self.testInput1 = os.path.join(test_inputs, "test1_run2.json")
+
+    def _run_main_expecting_no_warnings(self, args):
+        stdout = io.StringIO()
+        argv = ["compare.py", "--no-color", *args]
+        with (
+            warnings.catch_warnings(record=True) as caught,
+            patch.object(sys, "argv", argv),
+            patch("sys.stdout", new=stdout),
+        ):
+            warnings.simplefilter("always")
+            main()
+            gc.collect()
+        relevant = [
+            w
+            for w in caught
+            if issubclass(
+                w.category, (PendingDeprecationWarning, ResourceWarning)
+            )
+        ]
+        self.assertEqual(relevant, [])
+        return stdout.getvalue()
+
+    def test_main_benchmarks_no_warnings(self):
+        output = self._run_main_expecting_no_warnings(
+            ["benchmarks", self.testInput0, self.testInput1]
+        )
+        self.assertIn("Comparing", output)
+
+    def test_main_filters_no_warnings(self):
+        output = self._run_main_expecting_no_warnings(
+            ["filters", self.testInput0, "BM_2xFaster", "BM_2xSlower"]
+        )
+        self.assertIn("Comparing BM_2xFaster to BM_2xSlower", output)
+
+    def test_main_benchmarksfiltered_no_warnings(self):
+        output = self._run_main_expecting_no_warnings(
+            [
+                "benchmarksfiltered",
+                self.testInput0,
+                "BM_2xFaster",
+                self.testInput1,
+                "BM_2xSlower",
+            ]
+        )
+        self.assertIn("BM_2xFaster", output)
+        self.assertIn("BM_2xSlower", output)
+
+    def test_check_inputs_rejects_missing_contender_before_running(self):
+        missing = os.path.join(
+            os.path.dirname(self.testInput0), "nonexistent_benchmark.json"
+        )
+        stdout = io.StringIO()
+        argv = [
+            "compare.py",
+            "--no-color",
+            "benchmarks",
+            self.testInput0,
+            missing,
+        ]
+        with (
+            patch.object(sys, "argv", argv),
+            patch("sys.stdout", new=stdout),
+            patch("gbench.util.run_or_load_benchmark") as mock_run,
+            self.assertRaises(SystemExit) as err,
+        ):
+            main()
+        self.assertEqual(err.exception.code, 1)
+        self.assertIn("Invalid input file:", stdout.getvalue())
+        mock_run.assert_not_called()
+
+    def test_check_inputs_handles_oserror_cleanly(self):
+        stdout = io.StringIO()
+        with (
+            patch("sys.stdout", new=stdout),
+            patch(
+                "gbench.util.check_input_file",
+                side_effect=PermissionError("Permission denied"),
+            ),
+            self.assertRaises(SystemExit) as err,
+        ):
+            check_inputs(self.testInput0, self.testInput1, [])
+        self.assertEqual(err.exception.code, 1)
+        self.assertIn("Invalid input file:", stdout.getvalue())
 
 
 if __name__ == "__main__":
