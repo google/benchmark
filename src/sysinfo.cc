@@ -574,6 +574,7 @@ int GetNumCPUs() {
   return num_cpus;
 }
 
+#ifdef BENCHMARK_HAS_CYCLECLOCK
 class ThreadAffinityGuard final {
  public:
   ThreadAffinityGuard() : reset_affinity(SetAffinity()) {
@@ -659,6 +660,7 @@ class ThreadAffinityGuard final {
 #endif  // def BENCHMARK_HAS_PTHREAD_AFFINITY
   bool reset_affinity;
 };
+#endif  // BENCHMARK_HAS_CYCLECLOCK
 
 double GetCPUCyclesPerSecond(CPUInfo::Scaling scaling) {
   // Currently, scaling is only used on linux path here,
@@ -832,6 +834,10 @@ double GetCPUCyclesPerSecond(CPUInfo::Scaling scaling) {
   // QuRT doesn't provide any API to query Hexagon frequency.
   return 1000000000;
 #endif
+#ifndef BENCHMARK_HAS_CYCLECLOCK
+  // Without a user-space cycle counter, the clock rate cannot be estimated.
+  return -1;
+#else
   // If we've fallen through, attempt to roughly estimate the CPU clock rate.
 
   // Make sure to use the same cycle counter when starting and stopping the
@@ -866,6 +872,7 @@ double GetCPUCyclesPerSecond(CPUInfo::Scaling scaling) {
   return static_cast<double>(end_ticks - start_ticks) / (end_time - start_time);
   // Reset the affinity of current thread when the lifetime of affinity_guard
   // ends.
+#endif
 }
 
 std::vector<double> GetLoadAvg() {
