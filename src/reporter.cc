@@ -52,9 +52,15 @@ void BenchmarkReporter::PrintBasicContext(std::ostream* out,
   }
 
   const CPUInfo& info = context.cpu_info;
-  Out << "Run on (" << info.num_cpus << " X "
-      << (info.cycles_per_second / 1000000.0) << " MHz CPU "
-      << ((info.num_cpus > 1) ? "s" : "") << ")\n";
+
+  Out << "Run on (" << info.num_cpus << " X ";
+  if (info.cycles_per_second > 0) {
+    Out << (info.cycles_per_second / 1000000.0);
+  } else {
+    Out << "unknown";
+  }
+  Out << " MHz CPU " << ((info.num_cpus > 1) ? "s" : "") << ")\n";
+
   if (!info.caches.empty()) {
     Out << "CPU Caches:\n";
     for (const auto& CInfo : info.caches) {
