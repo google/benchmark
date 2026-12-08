@@ -87,6 +87,25 @@ double FitSlope(const std::vector<double>& x, const std::vector<double>& y) {
   return std::fpclassify(sum_xx) == FP_ZERO ? 0.0 : sum_xy / sum_xx;
 }
 
+LeastSq BuildFit(const std::vector<double>& x, const std::vector<double>& y,
+                 double coef, double offset, double mean_time) {
+  LeastSq result;
+  result.complexity = oLambda;
+  result.coef = coef;
+  result.offset = offset;
+
+  double sum_sq_err = 0.0;
+  for (size_t i = 0; i < x.size(); ++i) {
+    const double residual = y[i] - coef * x[i];
+    sum_sq_err += residual * residual;
+  }
+  result.rms =
+      std::fpclassify(mean_time) == FP_ZERO
+          ? 0.0
+          : std::sqrt(sum_sq_err / static_cast<double>(x.size())) / mean_time;
+  return result;
+}
+
 // Fit time = coef * curve(N) + offset.
 // In kFitNonNegative mode, first fit centered around the sample mean (shifted
 // by the first observation so large, closely spaced curve values stay
@@ -111,19 +130,11 @@ class ComplexityFitter {
       sum_time += time[i];
     }
 
-    LeastSq result;
-    result.complexity = oLambda;
-    const std::vector<double>* fit_x = &curve_values;
-    const std::vector<double>* fit_y = &time;
-    std::vector<double> centered_x;
-    std::vector<double> centered_y;
-    double mean_time = sum_time / count;
-
     if (offset_mode_ == internal::ComplexityOffsetMode::kFitNonNegative) {
       const double first_x = curve_values.front();
       const double first_y = time.front();
-      centered_x.resize(n.size());
-      centered_y.resize(n.size());
+      std::vector<double> centered_x(n.size());
+      std::vector<double> centered_y(n.size());
       double mean_dx = 0.0;
       double mean_dy = 0.0;
       for (size_t i = 1; i < n.size(); ++i) {
@@ -143,28 +154,13 @@ class ComplexityFitter {
       const double offset =
           std::fma(-coef, first_x, first_y) + std::fma(-coef, mean_dx, mean_dy);
       if (offset > 0.0) {
-        result.coef = coef;
-        result.offset = offset;
-        fit_x = &centered_x;
-        fit_y = &centered_y;
-        mean_time = first_y + mean_dy;
+        return BuildFit(centered_x, centered_y, coef, offset,
+                        first_y + mean_dy);
       }
     }
 
-    if (fit_x == &curve_values) {
-      result.coef = FitSlope(*fit_x, *fit_y);
-      result.offset = 0.0;
-    }
-
-    double sum_sq_err = 0.0;
-    for (size_t i = 0; i < n.size(); ++i) {
-      const double residual = (*fit_y)[i] - result.coef * (*fit_x)[i];
-      sum_sq_err += residual * residual;
-    }
-    result.rms = std::fpclassify(mean_time) == FP_ZERO
-                     ? 0.0
-                     : std::sqrt(sum_sq_err / count) / mean_time;
-    return result;
+    const double coef = FitSlope(curve_values, time);
+    return BuildFit(curve_values, time, coef, 0.0, sum_time / count);
   }
 
   LeastSq Fit(const std::vector<ComplexityN>& n,

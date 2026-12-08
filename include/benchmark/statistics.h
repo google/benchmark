@@ -81,7 +81,7 @@ enum Skipped : unsigned {
   SkippedWithError
 };
 
-enum class ComplexityOffsetMode {
+enum class ComplexityOffsetMode : unsigned char {
   kFixedZero,
   kFitNonNegative,
 };

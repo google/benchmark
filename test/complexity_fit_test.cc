@@ -104,6 +104,15 @@ void CheckIndependentClocks() {
                  positive_fit, constrained_fit);
 }
 
+void CheckNoisyPositiveFit() {
+  // For N = {1, 2, 3}, best line for {10, 11, 18} is 4*N + 5 with residuals
+  // {+1, -2, +1}, RMSE = sqrt(2), and mean time = 13.
+  const Sizes sizes = {1, 2, 3};
+  const Times times = {10, 11, 18};
+  const Fit expected = {4, 5, std::sqrt(2.0) / 13.0};
+  CheckClockFits(benchmark::oN, sizes, times, times, expected, expected);
+}
+
 void CheckLargeNearbySizes() {
   constexpr auto first = benchmark::ComplexityN{1} << 50;
   const Sizes sizes = {first, first + 1, first + 4};
@@ -122,5 +131,6 @@ void CheckLargeNearbySizes() {
 int main() {
   CheckIndependentClocks();
   CheckFixedZeroMatchesConstrainedOffset();
+  CheckNoisyPositiveFit();
   CheckLargeNearbySizes();
 }
