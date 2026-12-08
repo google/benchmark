@@ -22,8 +22,8 @@ class ThreadTimer {
   // Called by each thread
   void StartTimer() {
     running_ = true;
-    start_real_time_ = ChronoClockNow();
     start_cpu_time_ = ReadCpuTimerOfChoice();
+    start_real_time_ = ChronoClockNow();
   }
 
   // Called by each thread
