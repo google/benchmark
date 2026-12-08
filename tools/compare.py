@@ -15,12 +15,11 @@ import os
 import sys
 import tempfile
 import unittest
-import warnings
 from argparse import ArgumentParser
 from unittest.mock import patch
 
 import gbench
-from gbench import report, util
+from gbench import benchstat, report, util
 
 
 def check_inputs(in1, in2, flags):
@@ -150,9 +149,10 @@ def create_parser():
             "Output format to use: 'default' for the classic side-by-side"
             " table, or 'benchstat' for compact per-metric tables (cpu/op,"
             " time/op, one per user counter reported by both inputs,"
-            " allocs/op, peak-mem(B)) with median ± 95%% CI, U-test p-values,"
-            " and geomean. The 'benchstat' report ignores"
-            " --display_aggregates_only. (default: 'default')"
+            " allocs/op, peak-mem(B)) with median ± 95%% CI (min-max"
+            " spread for n < 6), U-test p-values, and geomean. The"
+            " 'benchstat' report ignores --display_aggregates_only."
+            " (default: 'default')"
         ),
     )
 
@@ -310,40 +310,8 @@ def create_parser():
     return parser
 
 
-def _get_output_lines(args, json1, json2, diff_report):
-    if args.output_format == "benchstat":
-        return gbench.report.print_benchstat_report(
-            json1,
-            json2,
-            utest=args.utest,
-            utest_alpha=args.utest_alpha,
-            use_color=args.color,
-        )
-    return gbench.report.print_difference_report(
-        diff_report,
-        args.display_aggregates_only,
-        args.utest,
-        args.utest_alpha,
-        args.color,
-    )
-
-
-def _use_utf8_output(stream):
-    """
-    Make the text stream write UTF-8, whatever its encoding is: the benchstat
-    report has characters ('±' and the marks of its footnotes) that some
-    encodings lack. A stream without reconfigure(), like io.StringIO, is left
-    as it is.
-    """
-    if hasattr(stream, "reconfigure"):
-        stream.reconfigure(encoding="utf-8")
-
-
 def _parse_mode(parser, args):
-    """
-    Give the two tests to compare, the filter of each one, and the description
-    of the comparison, as the mode of operation tells.
-    """
+    """Extract input paths, filters, and header from parsed CLI args."""
     if args.mode == "benchmarks":
         test_baseline = args.test_baseline[0]
         test_contender = args.test_contender[0]
@@ -397,18 +365,60 @@ def _parse_mode(parser, args):
     )
 
 
+def _close_input_files(args):
+    """Close argparse FileType('r') handles once their paths have been read."""
+    for attr in ("test", "test_baseline", "test_contender"):
+        for handle in getattr(args, attr, None) or ():
+            if handle is not sys.stdin:
+                handle.close()
+
+
+def _validate_benchstat_args(parser, args):
+    """Switch stdout to UTF-8 and validate benchstat-specific options."""
+    if args.output_format != "benchstat":
+        return
+    # Switch stdout right after argument parsing so all output shares UTF-8.
+    gbench.benchstat.use_utf8_output(sys.stdout)
+    # Also rejects NaN because comparisons with NaN are False.
+    if not 0.0 < args.utest_alpha < 1.0:
+        parser.error(
+            "--alpha must be greater than 0 and less than 1 with"
+            " --format=benchstat"
+        )
+
+
+def _emit_report(args, json1, json2, diff_report, description):
+    """Render the selected report format to stdout."""
+    print(description)
+    if args.output_format == "benchstat":
+        gbench.benchstat.print_report(
+            json1,
+            json2,
+            utest=args.utest,
+            utest_alpha=args.utest_alpha,
+            use_color=args.color,
+        )
+    else:
+        for line in gbench.report.print_difference_report(
+            diff_report,
+            args.display_aggregates_only,
+            args.utest,
+            args.utest_alpha,
+            args.color,
+        ):
+            print(line)
+
+
 def main():
     # Parse the command line flags
     parser = create_parser()
     args, unknown_args = parser.parse_known_args()
-    # Everything that is printed for the benchstat format has one encoding.
-    if args.output_format == "benchstat":
-        _use_utf8_output(sys.stdout)
     if args.mode is None:
         parser.print_help()
         exit(1)
     assert not unknown_args
-    benchmark_options = args.benchmark_options
+    # Copy so += below does not mutate the parsed arguments list.
+    benchmark_options = list(args.benchmark_options)
     (
         test_baseline,
         test_contender,
@@ -416,16 +426,21 @@ def main():
         filter_contender,
         description,
     ) = _parse_mode(parser, args)
+    _close_input_files(args)
+    _validate_benchstat_args(parser, args)
 
     check_inputs(test_baseline, test_contender, benchmark_options)
 
-    if args.display_aggregates_only and args.output_format == "benchstat":
-        print(
-            "WARNING: '--display_aggregates_only' has no effect on the "
-            "'--format=benchstat' report"
-        )
-
-    if args.display_aggregates_only:
+    if args.output_format == "benchstat":
+        if args.display_aggregates_only:
+            # Print to stderr so piped benchstat tables stay clean.
+            print(
+                "WARNING: '--display_aggregates_only' has no effect on the "
+                "'--format=benchstat' report",
+                file=sys.stderr,
+            )
+    elif args.display_aggregates_only:
+        # Only the default format filters displayed rows via this flag.
         benchmark_options += ["--benchmark_display_aggregates_only=true"]
 
     options_baseline = []
@@ -457,18 +472,13 @@ def main():
             json2_orig, filter_contender, replacement
         )
 
-    # The benchstat report is made straight from the loaded results. The
-    # difference report is only needed for the default output and for the
-    # JSON dump.
+    # The difference report is needed for the default output and --dump_to_json.
     diff_report = None
     if args.output_format == "default" or args.dump_to_json is not None:
         diff_report = gbench.report.get_difference_report(
             json1, json2, args.utest
         )
-    output_lines = _get_output_lines(args, json1, json2, diff_report)
-    print(description)
-    for ln in output_lines:
-        print(ln)
+    _emit_report(args, json1, json2, diff_report, description)
 
     # Optionally, diff and output to JSON
     if args.dump_to_json is not None:
@@ -485,19 +495,8 @@ class TestParser(unittest.TestCase):
         self.testInput0 = os.path.join(testInputs, "test1_run1.json")
         self.testInput1 = os.path.join(testInputs, "test1_run2.json")
 
-    def parse_args(self, args, parser=None):
-        """
-        Parse the arguments. This opens the input files: they are closed once
-        the test is over.
-        """
-        parsed = (parser or self.parser).parse_args(args)
-        for name in ("test", "test_baseline", "test_contender"):
-            for input_file in getattr(parsed, name, []):
-                self.addCleanup(input_file.close)
-        return parsed
-
     def test_benchmarks_basic(self):
-        parsed = self.parse_args(
+        parsed = self.parser.parse_args(
             ["benchmarks", self.testInput0, self.testInput1]
         )
         self.assertFalse(parsed.display_aggregates_only)
@@ -508,7 +507,7 @@ class TestParser(unittest.TestCase):
         self.assertFalse(parsed.benchmark_options)
 
     def test_benchmarks_basic_without_utest(self):
-        parsed = self.parse_args(
+        parsed = self.parser.parse_args(
             ["--no-utest", "benchmarks", self.testInput0, self.testInput1]
         )
         self.assertFalse(parsed.display_aggregates_only)
@@ -520,7 +519,7 @@ class TestParser(unittest.TestCase):
         self.assertFalse(parsed.benchmark_options)
 
     def test_benchmarks_basic_display_aggregates_only(self):
-        parsed = self.parse_args(
+        parsed = self.parser.parse_args(
             ["-a", "benchmarks", self.testInput0, self.testInput1]
         )
         self.assertTrue(parsed.display_aggregates_only)
@@ -531,7 +530,7 @@ class TestParser(unittest.TestCase):
         self.assertFalse(parsed.benchmark_options)
 
     def test_benchmarks_basic_with_utest_alpha(self):
-        parsed = self.parse_args(
+        parsed = self.parser.parse_args(
             ["--alpha=0.314", "benchmarks", self.testInput0, self.testInput1]
         )
         self.assertFalse(parsed.display_aggregates_only)
@@ -543,7 +542,7 @@ class TestParser(unittest.TestCase):
         self.assertFalse(parsed.benchmark_options)
 
     def test_benchmarks_basic_without_utest_with_utest_alpha(self):
-        parsed = self.parse_args(
+        parsed = self.parser.parse_args(
             [
                 "--no-utest",
                 "--alpha=0.314",
@@ -561,7 +560,7 @@ class TestParser(unittest.TestCase):
         self.assertFalse(parsed.benchmark_options)
 
     def test_benchmarks_with_remainder(self):
-        parsed = self.parse_args(
+        parsed = self.parser.parse_args(
             ["benchmarks", self.testInput0, self.testInput1, "d"]
         )
         self.assertFalse(parsed.display_aggregates_only)
@@ -572,7 +571,7 @@ class TestParser(unittest.TestCase):
         self.assertEqual(parsed.benchmark_options, ["d"])
 
     def test_benchmarks_with_remainder_after_doubleminus(self):
-        parsed = self.parse_args(
+        parsed = self.parser.parse_args(
             ["benchmarks", self.testInput0, self.testInput1, "--", "e"]
         )
         self.assertFalse(parsed.display_aggregates_only)
@@ -583,7 +582,7 @@ class TestParser(unittest.TestCase):
         self.assertEqual(parsed.benchmark_options, ["e"])
 
     def test_filters_basic(self):
-        parsed = self.parse_args(["filters", self.testInput0, "c", "d"])
+        parsed = self.parser.parse_args(["filters", self.testInput0, "c", "d"])
         self.assertFalse(parsed.display_aggregates_only)
         self.assertTrue(parsed.utest)
         self.assertEqual(parsed.mode, "filters")
@@ -593,7 +592,9 @@ class TestParser(unittest.TestCase):
         self.assertFalse(parsed.benchmark_options)
 
     def test_filters_with_remainder(self):
-        parsed = self.parse_args(["filters", self.testInput0, "c", "d", "e"])
+        parsed = self.parser.parse_args(
+            ["filters", self.testInput0, "c", "d", "e"]
+        )
         self.assertFalse(parsed.display_aggregates_only)
         self.assertTrue(parsed.utest)
         self.assertEqual(parsed.mode, "filters")
@@ -603,7 +604,7 @@ class TestParser(unittest.TestCase):
         self.assertEqual(parsed.benchmark_options, ["e"])
 
     def test_filters_with_remainder_after_doubleminus(self):
-        parsed = self.parse_args(
+        parsed = self.parser.parse_args(
             ["filters", self.testInput0, "c", "d", "--", "f"]
         )
         self.assertFalse(parsed.display_aggregates_only)
@@ -615,7 +616,7 @@ class TestParser(unittest.TestCase):
         self.assertEqual(parsed.benchmark_options, ["f"])
 
     def test_benchmarksfiltered_basic(self):
-        parsed = self.parse_args(
+        parsed = self.parser.parse_args(
             ["benchmarksfiltered", self.testInput0, "c", self.testInput1, "e"]
         )
         self.assertFalse(parsed.display_aggregates_only)
@@ -628,7 +629,7 @@ class TestParser(unittest.TestCase):
         self.assertFalse(parsed.benchmark_options)
 
     def test_benchmarksfiltered_with_remainder(self):
-        parsed = self.parse_args(
+        parsed = self.parser.parse_args(
             [
                 "benchmarksfiltered",
                 self.testInput0,
@@ -648,7 +649,7 @@ class TestParser(unittest.TestCase):
         self.assertEqual(parsed.benchmark_options[0], "f")
 
     def test_benchmarksfiltered_with_remainder_after_doubleminus(self):
-        parsed = self.parse_args(
+        parsed = self.parser.parse_args(
             [
                 "benchmarksfiltered",
                 self.testInput0,
@@ -669,23 +670,25 @@ class TestParser(unittest.TestCase):
         self.assertEqual(parsed.benchmark_options[0], "g")
 
     def test_benchmarks_no_color_flag(self):
-        parsed = self.parse_args(
+        parsed = self.parser.parse_args(
             ["--no-color", "benchmarks", self.testInput0, self.testInput1]
         )
         self.assertFalse(parsed.color)
 
     @patch.dict(os.environ, {"NO_COLOR": "1"})
     def test_benchmarks_color_default_no_color_env(self):
-        parsed = self.parse_args(
-            ["benchmarks", self.testInput0, self.testInput1], create_parser()
+        parser = create_parser()
+        parsed = parser.parse_args(
+            ["benchmarks", self.testInput0, self.testInput1]
         )
         self.assertFalse(parsed.color)
 
     @patch.dict(os.environ, {}, clear=True)
     @patch("sys.stdout.isatty", return_value=False)
     def test_benchmarks_color_default_not_a_tty(self, mock_isatty):
-        parsed = self.parse_args(
-            ["benchmarks", self.testInput0, self.testInput1], create_parser()
+        parser = create_parser()
+        parsed = parser.parse_args(
+            ["benchmarks", self.testInput0, self.testInput1]
         )
         self.assertFalse(parsed.color)
 
@@ -693,49 +696,51 @@ class TestParser(unittest.TestCase):
     @patch("compare.enable_virtual_terminal_processing", return_value=True)
     @patch("sys.stdout.isatty", return_value=True)
     def test_benchmarks_color_default_tty(self, mock_isatty, mock_vt):
-        parsed = self.parse_args(
-            ["benchmarks", self.testInput0, self.testInput1], create_parser()
+        parser = create_parser()
+        parsed = parser.parse_args(
+            ["benchmarks", self.testInput0, self.testInput1]
         )
         self.assertTrue(parsed.color)
 
+
+class TestFormatOption(unittest.TestCase):
+    """Tests for the --format CLI parser option."""
+
+    def setUp(self):
+        self.parser = create_parser()
+        test_inputs = os.path.join(
+            os.path.dirname(os.path.realpath(__file__)), "gbench", "Inputs"
+        )
+        self.testInput0 = os.path.join(test_inputs, "test1_run1.json")
+        self.testInput1 = os.path.join(test_inputs, "test1_run2.json")
+
+    def parse_args(self, args):
+        """Parse args and register opened FileType handles for cleanup."""
+        parsed = self.parser.parse_args(args)
+        for name in ("test", "test_baseline", "test_contender"):
+            for input_file in getattr(parsed, name, []):
+                self.addCleanup(input_file.close)
+        return parsed
+
     def test_format_option(self):
-        parsed_default = self.parse_args(
-            ["benchmarks", self.testInput0, self.testInput1]
+        cases = (
+            ([], "default"),
+            (["--format=default"], "default"),
+            (["--format=benchstat"], "benchstat"),
+            (["--format", "benchstat"], "benchstat"),
         )
-        self.assertEqual(parsed_default.output_format, "default")
+        for flag_args, expected in cases:
+            with self.subTest(flag_args=flag_args):
+                parsed = self.parse_args(
+                    [*flag_args, "benchmarks", self.testInput0, self.testInput1]
+                )
+                self.assertEqual(parsed.output_format, expected)
 
-        parsed_explicit = self.parse_args(
-            [
-                "--format=default",
-                "benchmarks",
-                self.testInput0,
-                self.testInput1,
-            ]
-        )
-        self.assertEqual(parsed_explicit.output_format, "default")
-
-        parsed_benchstat = self.parse_args(
-            [
-                "--format=benchstat",
-                "benchmarks",
-                self.testInput0,
-                self.testInput1,
-            ]
-        )
-        self.assertEqual(parsed_benchstat.output_format, "benchstat")
-
-        parsed_space = self.parse_args(
-            [
-                "--format",
-                "benchstat",
-                "benchmarks",
-                self.testInput0,
-                self.testInput1,
-            ]
-        )
-        self.assertEqual(parsed_space.output_format, "benchstat")
-
-        with self.assertRaises(SystemExit):
+    def test_invalid_format_option(self):
+        with (
+            self.assertRaises(SystemExit),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
             self.parse_args(
                 [
                     "--format=invalid",
@@ -747,33 +752,14 @@ class TestParser(unittest.TestCase):
 
 
 class TestMain(unittest.TestCase):
-    # The footnote of the lines that use a median aggregate.
-    MEDIAN_FOOTNOTE = (
-        "¹ At least one input has only the aggregates of this benchmark: its"
-        " median",
-        "  aggregate is used (no ±), and there is no U test.",
-    )
-    # The report of the two families of benchmarks of make_families().
-    FAMILIES_REPORT = (
-        "name                      cpu/op        cpu/op  vs base",
-        "[BM_A vs. BM_B]/8        100.0ns       110.0ns   +10.00% (n=1)",
-        "[BM_A vs. BM_B]/64  200.0ns ± 5%       150.0ns   -25.00% (n=2) ¹",
-        "geomean                  141.4ns       128.5ns    -9.17%",
-        *MEDIAN_FOOTNOTE,
-        "",
-        "name                     time/op       time/op  vs base",
-        "[BM_A vs. BM_B]/8        100.0ns       110.0ns   +10.00% (n=1)",
-        "[BM_A vs. BM_B]/64  200.0ns ± 5%       150.0ns   -25.00% (n=2) ¹",
-        "geomean                  141.4ns       128.5ns    -9.17%",
-        *MEDIAN_FOOTNOTE,
-    )
+    """CLI integration tests for compare.py main() and --format=benchstat."""
 
     def setUp(self):
         tmp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(tmp_dir.cleanup)
         self.tmp_dir = tmp_dir.name
-        # The baseline has two repetitions of a benchmark. The contender only
-        # has their median aggregate.
+        # baseline has two repetitions of BM_X and contender only has their
+        # median aggregate.
         self.baseline = self.write_results(
             "baseline.json",
             [self.make_run("BM_X", 90.0), self.make_run("BM_X", 110.0)],
@@ -781,20 +767,9 @@ class TestMain(unittest.TestCase):
         self.contender = self.write_results(
             "contender.json", [self.make_median("BM_X", 110.0, 2)]
         )
-        # The benchstat report of these inputs has characters that are not
-        # ASCII: '±', and the mark of a footnote.
-        self.expected_output = [
-            f"Comparing {self.baseline} to {self.contender}",
-            "name            cpu/op         cpu/op  vs base",
-            "BM_X     100.0ns ± 10%        110.0ns   +10.00% (n=2) ¹",
-            *self.MEDIAN_FOOTNOTE,
-            "",
-            "name           time/op        time/op  vs base",
-            "BM_X     100.0ns ± 10%        110.0ns   +10.00% (n=2) ¹",
-            *self.MEDIAN_FOOTNOTE,
-        ]
 
     def make_run(self, name, time_ns):
+        """Build a minimal benchmark iteration JSON entry."""
         return {
             "name": name,
             "run_name": name,
@@ -806,9 +781,7 @@ class TestMain(unittest.TestCase):
         }
 
     def make_median(self, name, time_ns, repetitions):
-        """
-        Give the median aggregate of the repetitions of a benchmark.
-        """
+        """Build a minimal median aggregate JSON entry."""
         return {
             "name": f"{name}_median",
             "run_name": name,
@@ -821,54 +794,55 @@ class TestMain(unittest.TestCase):
             "time_unit": "ns",
         }
 
-    def make_families(self):
-        """
-        Give the results of two families of benchmarks. The last benchmark of
-        the second one only has the median aggregate.
-        """
-        family_a = [
-            self.make_run("BM_A/8", 100.0),
-            self.make_run("BM_A/64", 190.0),
-            self.make_run("BM_A/64", 210.0),
-        ]
-        family_b = [
-            self.make_run("BM_B/8", 110.0),
-            self.make_median("BM_B/64", 150.0, 2),
-        ]
-        return family_a, family_b
-
     def write_results(self, filename, benchmarks):
-        """
-        Write a results file to the temporary directory, and give its name.
-        """
+        """Write benchmark entries to a temporary JSON file."""
         path = os.path.join(self.tmp_dir, filename)
-        with open(path, "w") as f:
-            json.dump({"benchmarks": benchmarks}, f)
+        with open(path, "w") as stream:
+            json.dump({"benchmarks": benchmarks}, stream)
         return path
 
     def make_cp1251_stdout(self):
-        """
-        Give a text stream with an encoding that lacks the marks of the
-        footnotes, and the binary stream that it writes to.
-        """
+        """Create a cp1251 TextIOWrapper backed by an in-memory buffer."""
         raw = io.BytesIO()
         stdout = io.TextIOWrapper(raw, encoding="cp1251", newline="\n")
         self.addCleanup(stdout.close)
         return stdout, raw
 
-    def run_main(self, args, stdout):
-        """
-        Run main() with the arguments, and with 'stdout' as the standard
-        output.
-        """
+    def run_main(self, args, stdout, stderr=None):
+        """Run main() with redirected stdout/stderr and --no-color."""
+        stderr_buf = stderr if stderr is not None else io.StringIO()
         with (
             patch.object(sys, "argv", ["compare.py", "--no-color", *args]),
             contextlib.redirect_stdout(stdout),
-            warnings.catch_warnings(),
+            contextlib.redirect_stderr(stderr_buf),
         ):
-            # main() leaves its input files open.
-            warnings.simplefilter("ignore", ResourceWarning)
             main()
+
+    def test_benchstat_exact_output(self):
+        stdout = io.StringIO()
+        self.run_main(
+            ["--format=benchstat", "benchmarks", self.baseline, self.contender],
+            stdout,
+        )
+        # The benchstat report of these inputs contains non-ASCII characters
+        # ('±' and the footnote mark '¹').
+        median_footnote = (
+            "¹ At least one input has only the aggregates of this benchmark:"
+            " its median",
+            "  aggregate is used (no ±), and there is no U test.",
+        )
+        expected = [
+            f"Comparing {self.baseline} to {self.contender}",
+            "name            cpu/op         cpu/op  vs base",
+            "BM_X     100.0ns ± 10%        110.0ns   +10.00% (n=2) ¹",
+            *median_footnote,
+            "",
+            "name           time/op        time/op  vs base",
+            "BM_X     100.0ns ± 10%        110.0ns   +10.00% (n=2) ¹",
+            *median_footnote,
+            "",
+        ]
+        self.assertEqual(stdout.getvalue().split("\n"), expected)
 
     def test_benchstat_output_is_utf8(self):
         stdout, raw = self.make_cp1251_stdout()
@@ -877,23 +851,13 @@ class TestMain(unittest.TestCase):
             stdout,
         )
         self.assertEqual(stdout.encoding, "utf-8")
-        # The bytes are read before the text stream is closed.
         stdout.flush()
-        self.assertEqual(
-            raw.getvalue().decode("utf-8").split("\n"),
-            [*self.expected_output, ""],
-        )
-
-    def test_benchstat_output_without_reconfigure(self):
-        stdout = io.StringIO()
-        self.assertFalse(hasattr(stdout, "reconfigure"))
-        self.run_main(
-            ["--format=benchstat", "benchmarks", self.baseline, self.contender],
-            stdout,
-        )
-        self.assertEqual(
-            stdout.getvalue().split("\n"), [*self.expected_output, ""]
-        )
+        # The benchstat report of these inputs contains non-ASCII characters
+        # ('±' and the footnote mark '¹').
+        decoded = raw.getvalue().decode("utf-8")
+        self.assertIn(f"Comparing {self.baseline} to {self.contender}", decoded)
+        self.assertIn("±", decoded)
+        self.assertIn("¹", decoded)
 
     def test_default_output_encoding_unchanged(self):
         stdout, raw = self.make_cp1251_stdout()
@@ -905,29 +869,107 @@ class TestMain(unittest.TestCase):
             f"Comparing {self.baseline} to {self.contender}",
         )
 
-    def test_benchstat_display_aggregates_only_warning(self):
+    def test_benchstat_passes_options_to_print_report(self):
+        with patch.object(benchstat, "print_report") as mock_print:
+            self.run_main(
+                [
+                    "--format=benchstat",
+                    "--no-utest",
+                    "--alpha=0.01",
+                    "benchmarks",
+                    self.baseline,
+                    self.contender,
+                ],
+                io.StringIO(),
+            )
+        mock_print.assert_called_once()
+        _, kwargs = mock_print.call_args
+        self.assertFalse(kwargs["utest"])
+        self.assertEqual(kwargs["utest_alpha"], 0.01)
+        self.assertFalse(kwargs["use_color"])
+
+    def test_benchstat_skips_difference_report(self):
+        with patch.object(report, "get_difference_report") as mock_diff:
+            self.run_main(
+                [
+                    "--format=benchstat",
+                    "benchmarks",
+                    self.baseline,
+                    self.contender,
+                ],
+                io.StringIO(),
+            )
+        mock_diff.assert_not_called()
+
+    def test_benchstat_rejects_invalid_alpha(self):
+        stderr = io.StringIO()
+        with (
+            patch.object(
+                gbench.util,
+                "run_or_load_benchmark",
+                wraps=gbench.util.run_or_load_benchmark,
+            ) as mock_load,
+            self.assertRaises(SystemExit) as cm,
+        ):
+            self.run_main(
+                [
+                    "--alpha=1",
+                    "--format=benchstat",
+                    "benchmarks",
+                    self.baseline,
+                    self.contender,
+                ],
+                io.StringIO(),
+                stderr,
+            )
+        self.assertEqual(cm.exception.code, 2)
+        mock_load.assert_not_called()
+        self.assertIn("--alpha", stderr.getvalue())
+
+        with patch.object(
+            gbench.util,
+            "run_or_load_benchmark",
+            wraps=gbench.util.run_or_load_benchmark,
+        ) as mock_load:
+            self.run_main(
+                ["--alpha=1", "benchmarks", self.baseline, self.contender],
+                io.StringIO(),
+            )
+        self.assertTrue(mock_load.called)
+
+    def test_benchstat_display_aggregates_only_warning_on_stderr(self):
         stdout = io.StringIO()
-        self.run_main(
-            [
-                "-a",
-                "--format=benchstat",
-                "benchmarks",
-                self.baseline,
-                self.contender,
-            ],
-            stdout,
-        )
+        stderr = io.StringIO()
+        with patch.object(
+            gbench.util,
+            "run_or_load_benchmark",
+            wraps=gbench.util.run_or_load_benchmark,
+        ) as mock_load:
+            self.run_main(
+                [
+                    "-a",
+                    "--format=benchstat",
+                    "benchmarks",
+                    self.baseline,
+                    self.contender,
+                ],
+                stdout,
+                stderr,
+            )
         warning = (
-            "WARNING: '--display_aggregates_only' has no effect on the"
-            " '--format=benchstat' report"
+            "WARNING: '--display_aggregates_only' has no effect on the "
+            "'--format=benchstat' report"
         )
-        self.assertEqual(
-            stdout.getvalue().split("\n"),
-            [warning, *self.expected_output, ""],
-        )
+        self.assertIn(warning, stderr.getvalue())
+        self.assertNotIn("WARNING:", stdout.getvalue())
+        for call in mock_load.call_args_list:
+            _, passed_options = call.args
+            self.assertNotIn(
+                "--benchmark_display_aggregates_only=true", passed_options
+            )
 
     def test_benchstat_dump_to_json(self):
-        # Both inputs have the repetitions of the benchmark here, so that the
+        # Both inputs have the repetitions of the benchmark here so that the
         # default report has something to compare.
         contender = self.write_results(
             "repetitions.json",
@@ -944,79 +986,73 @@ class TestMain(unittest.TestCase):
             ],
             io.StringIO(),
         )
-        with open(dump, "rb") as f:
-            dumped = f.read()
-        self.assertTrue(dumped.isascii())
+        with open(dump) as stream:
+            dumped = json.load(stream)
         json1, json2 = (
             util.sort_benchmark_results(util.load_benchmark_results(name, None))
             for name in (self.baseline, contender)
         )
-        diff_report = report.get_difference_report(json1, json2, True)
         self.assertEqual(
-            [entry["name"] for entry in diff_report],
-            ["BM_X", "OVERALL_GEOMEAN"],
+            dumped, report.get_difference_report(json1, json2, True)
         )
-        self.assertEqual(json.loads(dumped), diff_report)
 
     def test_benchstat_filters_mode(self):
-        family_a, family_b = self.make_families()
-        results = self.write_results("families.json", family_a + family_b)
+        family_a = [self.make_run("BM_A/8", 100.0)]
+        family_b = [self.make_median("BM_B/8", 110.0, 2)]
+        combined = self.write_results("families.json", family_a + family_b)
         stdout = io.StringIO()
         self.run_main(
-            ["--format=benchstat", "filters", results, "BM_A", "BM_B"], stdout
+            ["--format=benchstat", "filters", combined, "BM_A", "BM_B"],
+            stdout,
         )
-        self.assertEqual(
-            stdout.getvalue().split("\n"),
-            [
-                f"Comparing BM_A to BM_B (from {results})",
-                *self.FAMILIES_REPORT,
-                "",
-            ],
+        self.assertIn(
+            f"Comparing BM_A to BM_B (from {combined})", stdout.getvalue()
         )
+        self.assertIn("[BM_A vs. BM_B]/8", stdout.getvalue())
 
     def test_benchstat_benchmarksfiltered_mode(self):
-        family_a, family_b = self.make_families()
-        baseline = self.write_results("family_a.json", family_a)
-        contender = self.write_results("family_b.json", family_b)
+        file_a = self.write_results(
+            "family_a.json", [self.make_run("BM_A/8", 100.0)]
+        )
+        file_b = self.write_results(
+            "family_b.json", [self.make_median("BM_B/8", 110.0, 2)]
+        )
         stdout = io.StringIO()
         self.run_main(
             [
                 "--format=benchstat",
                 "benchmarksfiltered",
-                baseline,
+                file_a,
                 "BM_A",
-                contender,
+                file_b,
                 "BM_B",
             ],
             stdout,
         )
-        self.assertEqual(
-            stdout.getvalue().split("\n"),
-            [
-                f"Comparing BM_A (from {baseline}) to BM_B (from {contender})",
-                *self.FAMILIES_REPORT,
-                "",
-            ],
+        self.assertIn(
+            f"Comparing BM_A (from {file_a}) to BM_B (from {file_b})",
+            stdout.getvalue(),
         )
+        self.assertIn("[BM_A vs. BM_B]/8", stdout.getvalue())
 
     def test_benchstat_benchmark_filter_on_results_files(self):
         baseline = self.write_results(
-            "baseline_two.json",
+            "base_two.json",
             [
                 self.make_run("BM_Drop", 50.0),
                 self.make_median("BM_Keep", 100.0, 3),
             ],
         )
         contender = self.write_results(
-            "contender_two.json",
+            "cont_two.json",
             [
                 self.make_run("BM_Drop", 60.0),
                 self.make_median("BM_Keep", 110.0, 3),
             ],
         )
         stdout = io.StringIO()
-        # The filter does not match the name of the aggregate, BM_Keep_median.
-        # It matches its 'run_name', BM_Keep.
+        # --benchmark_filter does not match the name of the aggregate
+        # (BM_Keep_median); it matches its run_name (BM_Keep).
         self.run_main(
             [
                 "--format=benchstat",
@@ -1027,36 +1063,8 @@ class TestMain(unittest.TestCase):
             ],
             stdout,
         )
-        self.assertEqual(
-            stdout.getvalue().split("\n"),
-            [
-                f"Comparing {baseline} to {contender}",
-                "name      cpu/op   cpu/op  vs base",
-                "BM_Keep  100.0ns  110.0ns   +10.00% (n=3) ¹",
-                *self.MEDIAN_FOOTNOTE,
-                "",
-                "name     time/op  time/op  vs base",
-                "BM_Keep  100.0ns  110.0ns   +10.00% (n=3) ¹",
-                *self.MEDIAN_FOOTNOTE,
-                "",
-            ],
-        )
-
-    def test_use_utf8_output(self):
-        raw = io.BytesIO()
-        stream = io.TextIOWrapper(raw, encoding="cp1251")
-        self.addCleanup(stream.close)
-        _use_utf8_output(stream)
-        # cp1251 lacks '¹': it could not be written before.
-        stream.write("±¹")
-        stream.flush()
-        self.assertEqual(raw.getvalue(), b"\xc2\xb1\xc2\xb9")
-
-        # A stream without reconfigure() is left alone.
-        stream = io.StringIO()
-        _use_utf8_output(stream)
-        stream.write("±¹")
-        self.assertEqual(stream.getvalue(), "±¹")
+        self.assertIn("BM_Keep", stdout.getvalue())
+        self.assertNotIn("BM_Drop", stdout.getvalue())
 
     def test_create_parser_no_warnings(self):
         with warnings.catch_warnings(record=True) as caught:

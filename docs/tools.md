@@ -391,22 +391,23 @@ The tables are:
 A table is only printed if both inputs have the metric. In each table:
 
   * The first column of values is the baseline, the second is the contender.
-    Each value is the median of the repetitions, followed by the spread of the
-    95% confidence interval of the median, relative to the median. The spread
-    is omitted if there is only one repetition. If an input only has the
-    aggregates of a benchmark, the value is its median aggregate, with no
-    spread.
+    Each value is the median of the repetitions, followed by the spread
+    relative to the median: the 95% binomial confidence interval of the median
+    for 6 or more repetitions, falling back to the sample min-max spread for 2
+    to 5 repetitions (matching Go `benchstat`). The spread is omitted if there
+    is only one repetition. If an input only has the aggregates of a benchmark,
+    the value is its median aggregate, with no spread.
   * `vs base` is the change of the median, calculated as
     `(new - old) / |old|`, with the p-value of the [U test](#u-test) and the
     number of repetitions (`n=10+8` if the two inputs differ). Two equal
-    values are shown as `0.00%`, without a sign. The change from a baseline of
-    zero to another value is unknown, and is shown as `?`. If the p-value is
-    above the significance level (`--alpha`), the change is not statistically
-    significant, and `~` is printed instead of it. A p-value equal to
-    `--alpha` counts as significant here, while the colours of the default
-    report count it as not significant. With `--no-utest`, with fewer than 2
-    repetitions, or for a line that uses a median aggregate, there is no U
-    test, and the change is printed without a p-value.
+    values are shown as `0.00%`, and a change that rounds to `0.00%` is shown
+    without a sign. The change from a baseline of zero to another value is
+    unknown, and is shown as `?`. If the p-value is greater than or equal to
+    the significance level (`--alpha`), the change is not statistically
+    significant, and `~` is printed instead of it. With this format, `--alpha`
+    must be greater than 0 and less than 1. With `--no-utest`, with fewer than
+    2 repetitions, or for a line that uses a median aggregate, there is no
+    U test, and the change is printed without a p-value.
   * `geomean` is the geometric mean of the medians of the table, and its
     change is the geometric mean of `new / old` of all the lines, minus one.
     A table with a single line has no `geomean` line. If a value is zero or
@@ -414,6 +415,11 @@ A table is only printed if both inputs have the metric. In each table:
     says so. The change is then shown as `?`, unless `new / old` is above
     zero for every line; a line with two equal values, zeroes included,
     counts as no change.
+  * Each value is formatted to four significant digits with an SI unit or
+    suffix. Times use `ns`, `us`, `ms`, or `s`; counters use `K`, `M`, `G`,
+    `T`, `P`, `E` for values of 1000 or more, and sub-unit SI suffixes (`m`,
+    `u`, `n`, `p`, `f`, `a`, clamping below `1e-18` at `a`) for small non-zero
+    values (`0 < |v| < 1`).
 
 For each benchmark, the report uses the best data that an input has. These
 are the individual repetitions. If an input only has the aggregates of a
@@ -477,8 +483,8 @@ default format.
 A value that is NaN or infinite is read as 0.
 
 `--display_aggregates_only` has no effect on this report, and the tool prints a
-warning if both are passed. `--dump_to_json` still dumps the same comparison as
-with the default format.
+warning to `stderr` if both are passed. `--dump_to_json` still dumps the same
+comparison as with the default format.
 
 The benchstat report is always written as UTF-8, also when the output is
 redirected to a file or to a pipe: it uses characters (`±` and the marks of
