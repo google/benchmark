@@ -86,6 +86,11 @@ class BENCHMARK_EXPORT BenchmarkReporter {
           allocs_per_iter(0.0) {}
 
     std::string benchmark_name() const;
+    bool is_complexity_report() const {
+      return report_big_o || report_rms ||
+             (run_type == RT_Aggregate && complexity != oNone &&
+              iterations == 0 && aggregate_name == "Offset");
+    }
     BenchmarkName run_name;
     int64_t family_index;
     int64_t per_family_instance_index;

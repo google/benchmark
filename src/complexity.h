@@ -21,29 +21,33 @@
 #include <string>
 #include <vector>
 
+#include "benchmark/export.h"
 #include "benchmark/reporter.h"
 #include "benchmark/statistics.h"
 
 namespace benchmark {
 
-// Return a vector containing the bigO and RMS information for the specified
-// list of reports. If 'reports.size() < 2' an empty vector is returned.
+// Return BigO, the optional fitted offset, and RMS for the specified reports.
+// If 'reports.size() < 2' an empty vector is returned.
+BENCHMARK_EXPORT
 std::vector<BenchmarkReporter::Run> ComputeBigO(
-    const std::vector<BenchmarkReporter::Run>& reports);
+    const std::vector<BenchmarkReporter::Run>& reports,
+    internal::ComplexityOffsetMode offset_mode);
 
-// This data structure will contain the result returned by MinimalLeastSq
+// This data structure holds a complexity fit result:
 //   - coef        : Estimated coefficient for the high-order term as
 //                   interpolated from data.
+//   - offset      : Fitted constant term, in seconds per iteration.
 //   - rms         : Normalized Root Mean Squared Error.
-//   - complexity  : Scalability form (e.g. oN, oNLogN). In case a scalability
-//                   form has been provided to MinimalLeastSq this will return
-//                   the same value. In case BigO::oAuto has been selected, this
-//                   parameter will return the best fitting curve detected.
+//   - complexity  : Scalability form (e.g. oN, oNLogN). When a specific form
+//                   is requested, this returns that form. When BigO::oAuto is
+//                   selected, this returns the best fitting curve detected.
 
 struct LeastSq {
-  LeastSq() : coef(0.0), rms(0.0), complexity(oNone) {}
+  LeastSq() : coef(0.0), offset(0.0), rms(0.0), complexity(oNone) {}
 
   double coef;
+  double offset;
   double rms;
   BigO complexity;
 };
