@@ -15,6 +15,7 @@ import os
 import sys
 import tempfile
 import unittest
+import warnings
 from argparse import ArgumentParser
 from unittest.mock import patch
 
@@ -365,14 +366,6 @@ def _parse_mode(parser, args):
     )
 
 
-def _close_input_files(args):
-    """Close argparse FileType('r') handles once their paths have been read."""
-    for attr in ("test", "test_baseline", "test_contender"):
-        for handle in getattr(args, attr, None) or ():
-            if handle is not sys.stdin:
-                handle.close()
-
-
 def _validate_benchstat_args(parser, args):
     """Switch stdout to UTF-8 and validate benchstat-specific options."""
     if args.output_format != "benchstat":
@@ -426,7 +419,6 @@ def main():
         filter_contender,
         description,
     ) = _parse_mode(parser, args)
-    _close_input_files(args)
     _validate_benchstat_args(parser, args)
 
     check_inputs(test_baseline, test_contender, benchmark_options)
@@ -702,6 +694,24 @@ class TestParser(unittest.TestCase):
         )
         self.assertTrue(parsed.color)
 
+    def test_create_parser_no_warnings(self):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            parser = create_parser()
+            parsed = parser.parse_args(
+                ["benchmarks", self.testInput0, self.testInput1]
+            )
+            del parsed
+            gc.collect()
+        relevant = [
+            w
+            for w in caught
+            if issubclass(
+                w.category, (PendingDeprecationWarning, ResourceWarning)
+            )
+        ]
+        self.assertEqual(relevant, [])
+
 
 class TestFormatOption(unittest.TestCase):
     """Tests for the --format CLI parser option."""
@@ -714,14 +724,6 @@ class TestFormatOption(unittest.TestCase):
         self.testInput0 = os.path.join(test_inputs, "test1_run1.json")
         self.testInput1 = os.path.join(test_inputs, "test1_run2.json")
 
-    def parse_args(self, args):
-        """Parse args and register opened FileType handles for cleanup."""
-        parsed = self.parser.parse_args(args)
-        for name in ("test", "test_baseline", "test_contender"):
-            for input_file in getattr(parsed, name, []):
-                self.addCleanup(input_file.close)
-        return parsed
-
     def test_format_option(self):
         cases = (
             ([], "default"),
@@ -731,7 +733,7 @@ class TestFormatOption(unittest.TestCase):
         )
         for flag_args, expected in cases:
             with self.subTest(flag_args=flag_args):
-                parsed = self.parse_args(
+                parsed = self.parser.parse_args(
                     [*flag_args, "benchmarks", self.testInput0, self.testInput1]
                 )
                 self.assertEqual(parsed.output_format, expected)
@@ -741,7 +743,7 @@ class TestFormatOption(unittest.TestCase):
             self.assertRaises(SystemExit),
             contextlib.redirect_stderr(io.StringIO()),
         ):
-            self.parse_args(
+            self.parser.parse_args(
                 [
                     "--format=invalid",
                     "benchmarks",
@@ -1065,24 +1067,6 @@ class TestMain(unittest.TestCase):
         )
         self.assertIn("BM_Keep", stdout.getvalue())
         self.assertNotIn("BM_Drop", stdout.getvalue())
-
-    def test_create_parser_no_warnings(self):
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            parser = create_parser()
-            parsed = parser.parse_args(
-                ["benchmarks", self.testInput0, self.testInput1]
-            )
-            del parsed
-            gc.collect()
-        relevant = [
-            w
-            for w in caught
-            if issubclass(
-                w.category, (PendingDeprecationWarning, ResourceWarning)
-            )
-        ]
-        self.assertEqual(relevant, [])
 
 
 class TestMainAndInputChecks(unittest.TestCase):
