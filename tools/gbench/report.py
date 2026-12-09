@@ -1,4 +1,5 @@
-# type: ignore
+# mypy: ignore-errors
+# Ignore errors inside report.py without hiding its symbols from benchstat.py.
 
 """
 report.py - Utilities for reporting statistics about benchmark results
@@ -70,6 +71,25 @@ def color_format(use_color, fmt_str, *args, **kwargs):
             for key, arg in kwargs.items()
         }
     return fmt_str.format(*args, **kwargs)
+
+
+def get_color(res: float | None) -> BenchmarkColor:
+    """Return the terminal color corresponding to a relative change.
+
+    Args:
+        res: Relative change ratio (new - old) / |old|, or None if uncolored.
+
+    Returns:
+        The BenchmarkColor for the change magnitude.
+    """
+    if res is None:
+        return BC_NONE
+    # Regressions above +5% are red; improvements better than -7% are cyan.
+    if res > 0.05:
+        return BC_FAIL
+    if res > -0.07:
+        return BC_WHITE
+    return BC_CYAN
 
 
 def find_longest_name(benchmark_list):
@@ -402,14 +422,6 @@ def print_difference_report(
     runs specified as 'json1' and 'json2'.
     """
     assert utest is True or utest is False
-
-    def get_color(res):
-        if res > 0.05:
-            return BC_FAIL
-        elif res > -0.07:
-            return BC_WHITE
-        else:
-            return BC_CYAN
 
     first_col_width = find_longest_name(json_diff_report)
     first_col_width = max(first_col_width, len("Benchmark"))
