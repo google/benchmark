@@ -209,7 +209,8 @@ State::State(std::string name, IterationCount max_iters,
       perf_counters_measurement_(perf_counters_measurement),
       profiler_manager_(profiler_manager),
       memory_manager_(memory_manager),
-      memory_manager_active_(false) {
+      memory_manager_active_(false),
+      profiler_manager_active_(false) {
   BM_CHECK(max_iterations != 0) << "At least one iteration must be run";
   BM_CHECK_LT(thread_index_, threads_)
       << "thread_index must be less than threads";
@@ -284,6 +285,22 @@ void State::StopMemoryManager() {
   }
 }
 
+void State::StartProfilerManager() {
+  if (BENCHMARK_BUILTIN_EXPECT(profiler_manager_ != nullptr, false)) {
+    BM_CHECK(!profiler_manager_active_);
+    profiler_manager_->AfterSetupStartWithState(*this);
+    profiler_manager_active_ = true;
+  }
+}
+
+void State::StopProfilerManager() {
+  if (BENCHMARK_BUILTIN_EXPECT(profiler_manager_ != nullptr, false)) {
+    BM_CHECK(profiler_manager_active_);
+    profiler_manager_->BeforeTeardownStopWithState(*this);
+    profiler_manager_active_ = false;
+  }
+}
+
 void State::SkipWithMessage(const std::string& msg) {
   skipped_ = internal::SkippedWithMessage;
   {
@@ -333,9 +350,7 @@ void State::StartKeepRunning() {
   BM_CHECK(!started_ && !finished_);
   started_ = true;
   total_iterations_ = skipped() ? 0 : max_iterations;
-  if (BENCHMARK_BUILTIN_EXPECT(profiler_manager_ != nullptr, false)) {
-    profiler_manager_->AfterSetupStartWithState(*this);
-  }
+  StartProfilerManager();
   manager_->StartStopBarrier();
   if (!skipped()) {
     ResumeTiming();
@@ -353,8 +368,9 @@ void State::FinishKeepRunning() {
   total_iterations_ = 0;
   finished_ = true;
   manager_->StartStopBarrier();
-  if (BENCHMARK_BUILTIN_EXPECT(profiler_manager_ != nullptr, false)) {
-    profiler_manager_->BeforeTeardownStopWithState(*this);
+  // Already stopped if a skipped benchmark asks for iterations again.
+  if (profiler_manager_active_) {
+    StopProfilerManager();
   }
 }
 
