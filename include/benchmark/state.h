@@ -189,6 +189,12 @@ class BENCHMARK_EXPORT BENCHMARK_INTERNAL_CACHELINE_ALIGNED State {
   // `memory_manager_active_`) and records the result on `manager_`.
   void StopMemoryManager();
 
+  // Starts profiling when `profiler_manager_` is set.
+  void StartProfilerManager();
+  // Stops profiling when `profiler_manager_` is set (requires
+  // `profiler_manager_active_`).
+  void StopProfilerManager();
+
   // The checked entry points above forward here; keeping the bodies out of
   // line keeps the assertions with the caller, whose NDEBUG decides whether
   // they are compiled in.
@@ -205,6 +211,7 @@ class BENCHMARK_EXPORT BENCHMARK_INTERNAL_CACHELINE_ALIGNED State {
   ProfilerManager* const profiler_manager_;
   MemoryManager* const memory_manager_;
   bool memory_manager_active_;
+  bool profiler_manager_active_;
 
   friend class internal::BenchmarkInstance;
 };

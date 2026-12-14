@@ -98,10 +98,14 @@ State BenchmarkInstance::Run(
            manager, perf_counters_measurement, profiler_manager,
            memory_manager);
   benchmark_.Run(st);
-  // Ensure MemoryManager::Stop() runs even if the benchmark exited the loop
-  // early (e.g. via break/return) without reaching FinishKeepRunning().
+  // Ensure MemoryManager::Stop() and ProfilerManager::BeforeTeardownStop() run
+  // even if the benchmark exited the loop early (e.g. via break/return) without
+  // reaching FinishKeepRunning().
   if (st.memory_manager_active_) {
     st.StopMemoryManager();
+  }
+  if (st.profiler_manager_active_) {
+    st.StopProfilerManager();
   }
   return st;
 }
