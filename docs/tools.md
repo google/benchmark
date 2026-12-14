@@ -17,7 +17,8 @@ displayment of the normal iterations vs the aggregates. When passed, it will
 be passthrough to the benchmark binaries to be run, and will be accounted for
 in the tool itself; only the aggregates will be displayed, but not normal runs.
 It only affects the display, the separate runs will still be used to calculate
-the U test.
+the U test. It has no effect on the [`--format=benchstat`](#benchstat-format)
+report.
 
 ### Modes of operation
 
@@ -341,3 +342,150 @@ aren't identical.
 
 **WARNING**: requires **LARGE** (no less than 9) number of repetitions to be
 meaningful!
+
+### benchstat format
+
+By default the tool prints one side-by-side table, as shown above. With
+`--format=benchstat` it instead prints one compact table per metric, in the
+style of Go's [benchstat](https://pkg.go.dev/golang.org/x/perf/cmd/benchstat).
+The option goes before the mode of operation:
+
+```
+$ ./compare.py --format=benchstat benchmarks baseline.json contender.json
+Comparing baseline.json to contender.json
+name                  cpu/op        cpu/op  vs base
+BM_memcpy/8     35.57ns ± 1%  36.01ns ± 1%    +1.23% (p=0.011 n=10)
+BM_memcpy/64    75.74ns ± 1%  71.48ns ± 2%    -5.62% (p=0.000 n=10)
+BM_memcpy/8192  640.4ns ± 1%  528.3ns ± 1%   -17.51% (p=0.000 n=10)
+BM_copy/8       220.8ns ± 1%  220.7ns ± 1%         ~ (p=0.910 n=10)
+BM_copy/8192    198.7us ± 1%  215.1us ± 2%    +8.23% (p=0.000 n=10)
+geomean              596.8ns       578.1ns    -3.14%
+
+name                 time/op       time/op  vs base
+BM_memcpy/8     35.80ns ± 1%  36.25ns ± 1%    +1.26% (p=0.007 n=10)
+BM_memcpy/64    76.20ns ± 1%  71.74ns ± 1%    -5.86% (p=0.000 n=10)
+BM_memcpy/8192  644.9ns ± 1%  532.1ns ± 1%   -17.49% (p=0.000 n=10)
+BM_copy/8       221.8ns ± 1%  222.3ns ± 1%         ~ (p=0.850 n=10)
+BM_copy/8192    199.9us ± 1%  216.0us ± 1%    +8.06% (p=0.000 n=10)
+geomean              600.4ns       581.4ns    -3.15%
+
+name                 CYCLES       CYCLES  vs base
+BM_memcpy/8      150.0 ± 2%   150.3 ± 2%         ~ (p=0.850 n=10)
+BM_memcpy/64     318.1 ± 2%   299.4 ± 1%    -5.88% (p=0.000 n=10)
+BM_memcpy/8192  2.708K ± 1%  2.211K ± 2%   -18.35% (p=0.000 n=10)
+BM_copy/8        939.7 ± 1%   930.1 ± 1%         ~ (p=0.089 n=10)
+BM_copy/8192    833.1K ± 1%  904.9K ± 1%    +8.62% (p=0.000 n=10)
+geomean              2.518K       2.424K    -3.72%
+```
+
+The tables are:
+
+  * `cpu/op` and `time/op`: the CPU time and the real time.
+  * One table per user counter that both inputs report, titled with the name
+    of the counter. This includes the counters from
+    `--benchmark_perf_counters`, like `CYCLES` above.
+  * `allocs/op` and `peak-mem(B)`: the allocations per iteration and the peak
+    memory use in bytes over the whole run, if a memory manager was
+    registered.
+
+A table is only printed if both inputs have the metric. In each table:
+
+  * The first column of values is the baseline, the second is the contender.
+    Each value is the median of the repetitions, followed by the spread
+    relative to the median: the 95% binomial confidence interval of the median
+    for 6 or more repetitions, falling back to the sample min-max spread for 2
+    to 5 repetitions (matching Go `benchstat`). The spread is omitted if there
+    is only one repetition. If an input only has the aggregates of a benchmark,
+    the value is its median aggregate, with no spread.
+  * `vs base` is the change of the median, calculated as
+    `(new - old) / |old|`, with the p-value of the [U test](#u-test) and the
+    number of repetitions (`n=10+8` if the two inputs differ). Two equal
+    values are shown as `0.00%`, and a change that rounds to `0.00%` is shown
+    without a sign. The change from a baseline of zero to another value is
+    unknown, and is shown as `?`. If the p-value is greater than or equal to
+    the significance level (`--alpha`), the change is not statistically
+    significant, and `~` is printed instead of it. With this format, `--alpha`
+    must be greater than 0 and less than 1. With `--no-utest`, with fewer than
+    2 repetitions, or for a line that uses a median aggregate, there is no
+    U test, and the change is printed without a p-value.
+  * `geomean` is the geometric mean of the medians of the table, and its
+    change is the geometric mean of `new / old` of all the lines, minus one.
+    A table with a single line has no `geomean` line. If a value is zero or
+    below, there is no geomean for its input, and a footnote under the table
+    says so. The change is then shown as `?`, unless `new / old` is above
+    zero for every line; a line with two equal values, zeroes included,
+    counts as no change.
+  * Each value is formatted to four significant digits with an SI unit or
+    suffix. Times use `ns`, `us`, `ms`, or `s`; counters use `K`, `M`, `G`,
+    `T`, `P`, `E` for values of 1000 or more, and sub-unit SI suffixes (`m`,
+    `u`, `n`, `p`, `f`, `a`, clamping below `1e-18` at `a`) for small non-zero
+    values (`0 < |v| < 1`).
+
+For each benchmark, the report uses the best data that an input has. These
+are the individual repetitions. If an input only has the aggregates of a
+benchmark (e.g. it was produced with
+`--benchmark_report_aggregates_only=true`, or the benchmark was registered
+with `ReportAggregatesOnly()`), its median aggregate (`_median`) is used
+instead, and the `iterations` of the aggregate is the number of repetitions.
+The other aggregates (`_mean`, `_stddev`, `_cv`, and any custom statistics)
+are never used. A median aggregate has no spread, and the U test cannot be
+done on it. The lines that use one are marked, and a footnote under the table
+says so:
+
+```
+name      cpu/op   cpu/op  vs base
+BM_A     100.0ns  110.0ns   +10.00% (n=1)
+BM_B     200.0ns  150.0ns   -25.00% (n=5) ¹
+geomean  141.4ns  128.5ns    -9.17%
+¹ At least one input has only the aggregates of this benchmark: its median
+  aggregate is used (no ±), and there is no U test.
+```
+
+To get the spread and the U test, produce both inputs with the repetitions.
+`--benchmark_display_aggregates_only=true` only affects the console output:
+the output file still has all the repetitions.
+
+The aggregates have no memory metrics. If one input has the repetitions of a
+benchmark with memory metrics, and the other input only has its median
+aggregate, `allocs/op` and `peak-mem(B)` cannot be compared for this
+benchmark. Its lines have a second mark, and a notice after the tables refers
+to it. The notice names only the metrics that were lost:
+
+```
+allocs/op and peak-mem(B) are not compared for the benchmarks marked ²:
+aggregates have no memory metrics.
+```
+
+The report ends with the notices about what was left out:
+
+  * `No benchmarks to compare.` is printed in place of the tables, if no
+    benchmark could be compared.
+  * `Some repetitions were left out, because their time unit differs:` is
+    followed by the benchmarks that are compared without some of their
+    repetitions. Only the repetitions in the time unit of the first entry of
+    the baseline are compared.
+  * `Not compared:` is followed by the benchmarks that both inputs have, but
+    that could not be compared, each one with the reason:
+      * `no median aggregate`: an input has neither the repetitions of the
+        benchmark, nor a median aggregate that can be used. A median
+        aggregate cannot be used without an `aggregate_name`, or if its
+        `iterations` is not a whole number of 1 or more.
+      * `skipped or failed`: in an input, all the repetitions of the
+        benchmark were skipped, or failed.
+      * `time units differ`: the benchmark has no repetitions in the same
+        time unit in both inputs. This can also happen if the repetitions of
+        a benchmark have different time units inside one input: the time
+        unit of the first entry of the baseline decides.
+
+A benchmark that only one input has is left out without a word, as in the
+default format.
+
+A value that is NaN or infinite is read as 0.
+
+`--display_aggregates_only` has no effect on this report, and the tool prints a
+warning to `stderr` if both are passed. `--dump_to_json` still dumps the same
+comparison as with the default format.
+
+The benchstat report is always written as UTF-8, also when the output is
+redirected to a file or to a pipe: it uses characters (`±` and the marks of
+the footnotes) that some default encodings lack.
