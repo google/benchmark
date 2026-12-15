@@ -91,6 +91,23 @@ benchmark_add_test(NAME benchmark COMMAND benchmark_test --benchmark_min_time=0.
 compile_benchmark_test(spec_arg_test)
 benchmark_add_test(NAME spec_arg COMMAND spec_arg_test --benchmark_filter=BM_NotChosen)
 
+macro(benchmark_add_invalid_arg_test name)
+  benchmark_add_test(NAME ${name} COMMAND spec_arg_test
+      --benchmark_filter=BM_NotChosen ${ARGN})
+  set_tests_properties(${name} PROPERTIES
+      WILL_FAIL TRUE
+      FAIL_REGULAR_EXPRESSION "benchmark")
+endmacro()
+
+benchmark_add_invalid_arg_test(invalid_repetitions_negative
+    --benchmark_repetitions=-1)
+benchmark_add_invalid_arg_test(invalid_repetitions_zero
+    --benchmark_repetitions=0)
+benchmark_add_invalid_arg_test(invalid_min_time_zero_iters
+    --benchmark_min_time=0x)
+benchmark_add_invalid_arg_test(invalid_min_time_negative_iters
+    --benchmark_min_time=-5x)
+
 compile_benchmark_test(spec_arg_verbosity_test)
 benchmark_add_test(NAME spec_arg_verbosity COMMAND spec_arg_verbosity_test --v=42)
 

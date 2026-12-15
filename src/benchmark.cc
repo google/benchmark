@@ -749,11 +749,11 @@ namespace internal {
 void (*HelperPrintf)();
 
 namespace {
-void PrintUsageAndExit() {
+void PrintUsageAndExit(int exit_code = 0) {
   HelperPrintf();
   std::flush(std::cout);
   std::flush(std::cerr);
-  std::exit(0);
+  std::exit(exit_code);
 }
 
 void SetDefaultTimeUnitFromFlag(const std::string& time_unit_flag) {
@@ -824,6 +824,14 @@ void ParseCommandLineFlags(int* argc, char** argv) {
     if (*flag != "console" && *flag != "json" && *flag != "csv") {
       PrintUsageAndExit();
     }
+  }
+  if (FLAGS_benchmark_repetitions < 1) {
+    PrintUsageAndExit(1);
+  }
+  const auto bench_min_time = ParseBenchMinTime(FLAGS_benchmark_min_time);
+  if (bench_min_time.tag == BenchTimeType::ITERS &&
+      bench_min_time.iters < 1) {
+    PrintUsageAndExit(1);
   }
   SetDefaultTimeUnitFromFlag(FLAGS_benchmark_time_unit);
   if (FLAGS_benchmark_color.empty()) {
