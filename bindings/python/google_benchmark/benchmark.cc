@@ -106,6 +106,16 @@ NB_MODULE(_benchmark, m) {
       .def(
           "complexity",
           (Benchmark * (Benchmark::*)(benchmark::BigO)) & Benchmark::Complexity,
+          nb::rv_policy::reference, nb::arg("complexity") = benchmark::oAuto)
+      .def(
+          "complexity_with_offset",
+          [](Benchmark& b, benchmark::BigO complexity) -> Benchmark* {
+            if (complexity == benchmark::oLambda) {
+              throw nb::value_error(
+                  "oLambda requires a custom complexity function");
+            }
+            return b.ComplexityWithOffset(complexity);
+          },
           nb::rv_policy::reference, nb::arg("complexity") = benchmark::oAuto);
 
   using benchmark::Counter;
