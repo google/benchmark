@@ -108,6 +108,13 @@ benchmark_add_invalid_arg_test(invalid_min_time_zero_iters
 benchmark_add_invalid_arg_test(invalid_min_time_negative_iters
     --benchmark_min_time=-5x)
 
+benchmark_add_test(NAME valid_repetitions
+    COMMAND spec_arg_test --benchmark_filter=BM_NotChosen
+    --benchmark_repetitions=1)
+benchmark_add_test(NAME valid_min_time_iterations
+    COMMAND spec_arg_test --benchmark_filter=BM_NotChosen
+    --benchmark_min_time=1x)
+
 compile_benchmark_test(spec_arg_verbosity_test)
 benchmark_add_test(NAME spec_arg_verbosity COMMAND spec_arg_verbosity_test --v=42)
 
