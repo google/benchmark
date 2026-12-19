@@ -121,6 +121,9 @@ Specifies the minimum amount of time (in seconds) that each benchmark should run
 
 **Default:** `0.5` seconds
 
+When using the `--benchmark_min_time=<integer>x` form, the iteration count must
+be at least `1`.
+
 **Example:**
 ```bash
 $ ./benchmark --benchmark_min_time=1.0
@@ -142,6 +145,8 @@ $ ./benchmark --benchmark_min_warmup_time=0.5
 The number of runs of each benchmark. If greater than 1, the mean and standard deviation of the runs will be reported.
 
 **Default:** `1`
+
+The count must be at least `1`.
 
 **Example:**
 ```bash
