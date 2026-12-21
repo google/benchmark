@@ -674,6 +674,12 @@ class TestMainAndInputChecks(unittest.TestCase):
         )
         self.assertIn("Comparing BM_2xFaster to BM_2xSlower", output)
 
+    def test_filters_preserve_regex_escapes_in_label(self):
+        output = self._run_main_expecting_no_warnings(
+            ["filters", self.testInput0, r"BM_\dxFaster", r"BM_\dxSlower"]
+        )
+        self.assertIn(r"[BM_\dxFaster vs. BM_\dxSlower]", output)
+
     def test_main_benchmarksfiltered_no_warnings(self):
         output = self._run_main_expecting_no_warnings(
             [

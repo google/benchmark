@@ -106,7 +106,8 @@ def filter_benchmark(json_orig, family, replacement=""):
         if not regex.search(be["name"]):
             continue
         filteredbench = copy.deepcopy(be)  # Do NOT modify the old name!
-        filteredbench["name"] = regex.sub(replacement, filteredbench["name"])
+        # Keep regex escapes in the comparison label literal.
+        filteredbench["name"] = regex.sub(lambda _: replacement, be["name"])
         filtered["benchmarks"].append(filteredbench)
     return filtered
 
