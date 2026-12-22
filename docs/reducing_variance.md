@@ -133,6 +133,44 @@ above](user_guide#disabling-cpu-frequency-scaling).
    do be aware that this may lead you to optimize for an unrealistic
    situation.
 
+<a name="benchmarking-in-the-cloud" />
+
+## Benchmarking in the Cloud
+
+The steps above assume you control the machine.  On a cloud virtual machine
+the hypervisor, not the guest OS, controls CPU frequency and power states.
+`/sys/devices/system/cpu/cpufreq` is often missing or read-only, so
+`cpupower frequency-set` and the boost setting fail or have no effect.
+Bare-metal cloud instances may expose these settings, but many providers fix
+the frequency and turbo behaviour in firmware.  Other tenants on the same
+host can also share caches and memory bandwidth with your benchmark.
+
+Some ways to get useful results anyway:
+
+1. Check what you can control before relying on it, with
+   `cpupower frequency-info` or by looking for
+   `/sys/devices/system/cpu/cpufreq`.
+2. Prefer dedicated, bare-metal or sole-tenant instance types.  If your
+   provider documents instance types with a fixed frequency or with turbo
+   disabled, use those.  Check your provider's documentation; behaviour
+   differs between providers and instance types.
+3. Run the baseline and the contender on the same instance, one after the
+   other.  Do not compare numbers from different machines, or from runs on
+   different days.
+4. Run several repetitions instead of a single run, for example
+   `--benchmark_repetitions=20 --benchmark_report_aggregates_only=true`, and
+   look at the `median` and the `cv` (coefficient of variation).  Use
+   `--benchmark_min_warmup_time` to give the CPU frequency time to settle
+   before measuring.
+5. Compare results with [`compare.py`](tools.md#comparepy), which can run a
+   [U test](tools.md#u-test) on the repetitions, instead of comparing single
+   numbers by eye.
+6. The CPU affinity, priority and SMT steps above still help where the
+   instance allows them.
+
+If you need stable absolute numbers rather than relative comparisons, a
+dedicated local machine may be the only option.
+
 Further resources on this topic:
 
 1. The LLVM project's [Benchmarking
