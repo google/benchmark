@@ -362,7 +362,9 @@ void State::FinishKeepRunning() {
   BM_CHECK(started_ && (!finished_ || skipped()));
   if (!skipped()) {
     StopMemoryManager();
-    PauseTiming();
+    if (timer_->running()) {
+      PauseTiming();
+    }
   }
   // Total iterations has now wrapped around past 0. Fix this.
   total_iterations_ = 0;
