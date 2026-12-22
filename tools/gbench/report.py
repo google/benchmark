@@ -9,6 +9,7 @@ import os
 import random
 import re
 import unittest
+from collections import defaultdict
 
 from numpy import array
 from scipy.stats import gmean, mannwhitneyu
@@ -142,16 +143,25 @@ def partition_benchmarks(json1, json2):
     both of the inputs, and group them.
     (i.e. partition/filter into groups with common name)
     """
-    json1_unique_names = get_unique_benchmark_names(json1)
-    json2_unique_names = get_unique_benchmark_names(json2)
-    names = intersect(json1_unique_names, json2_unique_names)
+
+    def group_by_name(records):
+        groups = defaultdict(list)
+        for entry in records:
+            groups[entry["name"]].append(entry)
+        return groups
+
+    lhs_groups = group_by_name(json1["benchmarks"])
+    rhs_groups = group_by_name(json2["benchmarks"])
     partitions = []
-    for name in names:
+    for name, lhs_entries in lhs_groups.items():
+        rhs_entries = rhs_groups.get(name)
+        if rhs_entries is None:
+            continue
         time_unit = None
         # Pick the time unit from the first entry of the lhs benchmark.
         # We should be careful not to crash with unexpected input.
-        for x in json1["benchmarks"]:
-            if x["name"] == name and is_potentially_comparable_benchmark(x):
+        for x in lhs_entries:
+            if is_potentially_comparable_benchmark(x):
                 time_unit = x["time_unit"]
                 break
         if time_unit is None:
@@ -160,17 +170,15 @@ def partition_benchmarks(json1, json2):
         # All the repetitions are assumed to be comparable.
         lhs = [
             x
-            for x in json1["benchmarks"]
-            if x["name"] == name
-            and x["time_unit"] == time_unit
+            for x in lhs_entries
+            if x["time_unit"] == time_unit
             and not x.get("skipped", False)
             and not x.get("error_occurred", False)
         ]
         rhs = [
             x
-            for x in json2["benchmarks"]
-            if x["name"] == name
-            and x["time_unit"] == time_unit
+            for x in rhs_entries
+            if x["time_unit"] == time_unit
             and not x.get("skipped", False)
             and not x.get("error_occurred", False)
         ]
@@ -498,6 +506,29 @@ class TestGetUniqueBenchmarkNames(unittest.TestCase):
         self.assertEqual(len(output_lines), len(expect_lines))
         for i, output_line in enumerate(output_lines):
             self.assertEqual(expect_lines[i], output_line)
+
+
+class TestPartitionBenchmarks(unittest.TestCase):
+    def test_interleaved_repetitions(self):
+        def row(name, value, unit="ns", **extra):
+            return {
+                "name": name,
+                "real_time": value,
+                "cpu_time": value,
+                "time_unit": unit,
+                **extra,
+            }
+
+        a0, a1 = row("a", 1), row("a", 2)
+        b0 = row("b", 3, "ms")
+        a2, a3 = row("a", 4), row("a", 5)
+        b1 = row("b", 6, "ms")
+        lhs = [a0, row("left_only", 9), b0, row("a", 7, "us"), a1]
+        rhs = [b1, a2, row("a", 8, skipped=True), row("right_only", 9), a3]
+        self.assertEqual(
+            partition_benchmarks({"benchmarks": lhs}, {"benchmarks": rhs}),
+            [[[a0, a1], [a2, a3]], [[b0], [b1]]],
+        )
 
 
 class TestReportDifference(unittest.TestCase):
