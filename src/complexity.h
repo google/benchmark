@@ -26,24 +26,32 @@
 
 namespace benchmark {
 
-// Return a vector containing the bigO and RMS information for the specified
-// list of reports. If 'reports.size() < 2' an empty vector is returned.
-std::vector<BenchmarkReporter::Run> ComputeBigO(
-    const std::vector<BenchmarkReporter::Run>& reports);
+inline bool IsComplexityReport(const BenchmarkReporter::Run& run) {
+  return run.report_big_o || run.report_rms ||
+         (run.run_type == BenchmarkReporter::Run::RT_Aggregate &&
+          run.complexity != oNone && run.iterations == 0 &&
+          run.aggregate_name == "Offset");
+}
 
-// This data structure will contain the result returned by MinimalLeastSq
+// Return BigO, the optional fitted offset, and RMS for the specified reports.
+// If 'reports.size() < 2' an empty vector is returned.
+std::vector<BenchmarkReporter::Run> ComputeBigO(
+    const std::vector<BenchmarkReporter::Run>& reports, bool fit_offset);
+
+// This data structure holds a complexity fit result:
 //   - coef        : Estimated coefficient for the high-order term as
 //                   interpolated from data.
+//   - offset      : Fitted constant term, in seconds per iteration.
 //   - rms         : Normalized Root Mean Squared Error.
-//   - complexity  : Scalability form (e.g. oN, oNLogN). In case a scalability
-//                   form has been provided to MinimalLeastSq this will return
-//                   the same value. In case BigO::oAuto has been selected, this
-//                   parameter will return the best fitting curve detected.
+//   - complexity  : Scalability form (e.g. oN, oNLogN). When a specific form
+//                   is requested, this returns that form. When BigO::oAuto is
+//                   selected, this returns the best fitting curve detected.
 
 struct LeastSq {
-  LeastSq() : coef(0.0), rms(0.0), complexity(oNone) {}
+  LeastSq() : coef(0.0), offset(0.0), rms(0.0), complexity(oNone) {}
 
   double coef;
+  double offset;
   double rms;
   BigO complexity;
 };

@@ -232,6 +232,7 @@ Benchmark::Benchmark(const std::string& name)
       measure_process_cpu_time_(false),
       use_real_time_(false),
       use_manual_time_(false),
+      fit_complexity_offset_(false),
       complexity_(oNone),
       complexity_lambda_(nullptr) {
   ComputeStatistics("mean", StatisticsMean);
@@ -448,13 +449,24 @@ Benchmark* Benchmark::UseManualTime() {
 
 Benchmark* Benchmark::Complexity(BigO complexity) {
   complexity_ = complexity;
+  fit_complexity_offset_ = false;
   return this;
 }
 
 Benchmark* Benchmark::Complexity(BigOFunc* complexity) {
   complexity_lambda_ = complexity;
-  complexity_ = oLambda;
+  return Complexity(oLambda);
+}
+
+Benchmark* Benchmark::ComplexityWithOffset(BigO complexity) {
+  Complexity(complexity);
+  fit_complexity_offset_ = true;
   return this;
+}
+
+Benchmark* Benchmark::ComplexityWithOffset(BigOFunc* complexity) {
+  complexity_lambda_ = complexity;
+  return ComplexityWithOffset(oLambda);
 }
 
 Benchmark* Benchmark::ComputeStatistics(const std::string& name,

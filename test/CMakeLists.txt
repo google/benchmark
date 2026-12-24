@@ -223,6 +223,13 @@ benchmark_add_test(NAME profiler_manager_state COMMAND profiler_manager_state_te
 compile_output_test(complexity_test)
 benchmark_add_test(NAME complexity_benchmark COMMAND complexity_test --benchmark_min_time=1000000x)
 
+compile_benchmark_test(complexity_fit_test)
+if (BUILD_SHARED_LIBS)
+  # Exercise the private fitter without exporting it from the shared library.
+  target_sources(complexity_fit_test PRIVATE ../src/complexity.cc)
+endif()
+benchmark_add_test(NAME complexity_fit_test COMMAND complexity_fit_test)
+
 compile_output_test(locale_impermeability_test)
 benchmark_add_test(NAME locale_impermeability_test COMMAND locale_impermeability_test)
 
