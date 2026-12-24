@@ -27,6 +27,13 @@
 
 namespace benchmark {
 
+inline bool IsComplexityReport(const BenchmarkReporter::Run& run) {
+  return run.report_big_o || run.report_rms ||
+         (run.run_type == BenchmarkReporter::Run::RT_Aggregate &&
+          run.complexity != oNone && run.iterations == 0 &&
+          run.aggregate_name == "Offset");
+}
+
 // Return BigO, the optional fitted offset, and RMS for the specified reports.
 // If 'reports.size() < 2' an empty vector is returned.
 BENCHMARK_EXPORT

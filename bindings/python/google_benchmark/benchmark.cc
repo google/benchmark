@@ -112,7 +112,7 @@ NB_MODULE(_benchmark, m) {
           [](Benchmark& b, benchmark::BigO complexity) -> Benchmark* {
             if (complexity == benchmark::oLambda) {
               throw nb::value_error(
-                  "oLambda requires a custom complexity function");
+                  "oLambda requires a custom complexity with offset function");
             }
             return b.ComplexityWithOffset(complexity);
           },

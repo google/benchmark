@@ -59,9 +59,9 @@ void CheckClockFits(benchmark::BigO curve, const Sizes& sizes,
   const auto fit = benchmark::ComputeBigO(
       reports, benchmark::internal::ComplexityOffsetMode::kFitNonNegative);
   BM_CHECK_EQ(fit.size(), 3u);
-  BM_CHECK(fit[0].is_complexity_report());
-  BM_CHECK(fit[1].is_complexity_report());
-  BM_CHECK(fit[2].is_complexity_report());
+  BM_CHECK(benchmark::IsComplexityReport(fit[0]));
+  BM_CHECK(benchmark::IsComplexityReport(fit[1]));
+  BM_CHECK(benchmark::IsComplexityReport(fit[2]));
   CheckAggregate(fit[0], "BigO", expected_wall.coefficient,
                  expected_cpu.coefficient);
   CheckAggregate(fit[1], "Offset", expected_wall.offset, expected_cpu.offset);
