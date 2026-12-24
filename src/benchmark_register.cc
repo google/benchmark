@@ -232,7 +232,7 @@ Benchmark::Benchmark(const std::string& name)
       measure_process_cpu_time_(false),
       use_real_time_(false),
       use_manual_time_(false),
-      complexity_offset_mode_(internal::ComplexityOffsetMode::kFixedZero),
+      fit_complexity_offset_(false),
       complexity_(oNone),
       complexity_lambda_(nullptr) {
   ComputeStatistics("mean", StatisticsMean);
@@ -447,33 +447,26 @@ Benchmark* Benchmark::UseManualTime() {
   return this;
 }
 
-Benchmark* Benchmark::SetComplexity(
-    BigO complexity, BigOFunc* complexity_lambda,
-    internal::ComplexityOffsetMode offset_mode) {
+Benchmark* Benchmark::Complexity(BigO complexity) {
   complexity_ = complexity;
-  complexity_lambda_ = complexity_lambda;
-  complexity_offset_mode_ = offset_mode;
+  fit_complexity_offset_ = false;
   return this;
 }
 
-Benchmark* Benchmark::Complexity(BigO complexity) {
-  return SetComplexity(complexity, complexity_lambda_,
-                       internal::ComplexityOffsetMode::kFixedZero);
-}
-
 Benchmark* Benchmark::Complexity(BigOFunc* complexity) {
-  return SetComplexity(oLambda, complexity,
-                       internal::ComplexityOffsetMode::kFixedZero);
+  complexity_lambda_ = complexity;
+  return Complexity(oLambda);
 }
 
 Benchmark* Benchmark::ComplexityWithOffset(BigO complexity) {
-  return SetComplexity(complexity, complexity_lambda_,
-                       internal::ComplexityOffsetMode::kFitNonNegative);
+  Complexity(complexity);
+  fit_complexity_offset_ = true;
+  return this;
 }
 
 Benchmark* Benchmark::ComplexityWithOffset(BigOFunc* complexity) {
-  return SetComplexity(oLambda, complexity,
-                       internal::ComplexityOffsetMode::kFitNonNegative);
+  complexity_lambda_ = complexity;
+  return ComplexityWithOffset(oLambda);
 }
 
 Benchmark* Benchmark::ComputeStatistics(const std::string& name,

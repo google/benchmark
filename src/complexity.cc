@@ -107,18 +107,16 @@ LeastSq BuildFit(const std::vector<double>& x, const std::vector<double>& y,
 }
 
 // Fit time = coef * curve(N) + offset.
-// In kFitNonNegative mode, first fit centered around the sample mean (shifted
-// by the first observation so large, closely spaced curve values stay
-// accurate). When the unconstrained intercept is nonpositive—or in kFixedZero
-// mode—use the same slope and RMS formulas in uncentered coordinates with
-// offset = 0.0.
+// To estimate the offset, center the samples after shifting by the first
+// observation to preserve differences between large, nearby inputs. A
+// nonpositive intercept falls back to the same fit through the origin as
+// Complexity().
 //
 // For background on linear least squares, see:
 // https://en.wikipedia.org/wiki/Least_squares#Least_squares,_regression_analysis_and_statistics
 class ComplexityFitter {
  public:
-  explicit ComplexityFitter(internal::ComplexityOffsetMode offset_mode)
-      : offset_mode_(offset_mode) {}
+  explicit ComplexityFitter(bool fit_offset) : fit_offset_(fit_offset) {}
 
   LeastSq Fit(const std::vector<ComplexityN>& n,
               const std::vector<double>& time, BigOFunc* fitting_curve) const {
@@ -130,7 +128,7 @@ class ComplexityFitter {
       sum_time += time[i];
     }
 
-    if (offset_mode_ == internal::ComplexityOffsetMode::kFitNonNegative) {
+    if (fit_offset_) {
       const double first_x = curve_values.front();
       const double first_y = time.front();
       std::vector<double> centered_x(n.size());
@@ -196,14 +194,13 @@ class ComplexityFitter {
   }
 
  private:
-  internal::ComplexityOffsetMode offset_mode_;
+  bool fit_offset_;
 };
 
 }  // end namespace
 
 std::vector<BenchmarkReporter::Run> ComputeBigO(
-    const std::vector<BenchmarkReporter::Run>& reports,
-    internal::ComplexityOffsetMode offset_mode) {
+    const std::vector<BenchmarkReporter::Run>& reports, bool fit_offset) {
   typedef BenchmarkReporter::Run Run;
   std::vector<Run> results;
 
@@ -227,7 +224,7 @@ std::vector<BenchmarkReporter::Run> ComputeBigO(
 
   LeastSq result_cpu;
   LeastSq result_real;
-  const ComplexityFitter fitter(offset_mode);
+  const ComplexityFitter fitter(fit_offset);
 
   if (reports[0].complexity == oLambda) {
     result_cpu = fitter.Fit(n, cpu_time, reports[0].complexity_lambda);
@@ -300,7 +297,7 @@ std::vector<BenchmarkReporter::Run> ComputeBigO(
   rms.time_unit = reports[0].time_unit;
 
   results.push_back(big_o);
-  if (offset_mode == internal::ComplexityOffsetMode::kFitNonNegative) {
+  if (fit_offset) {
     Run offset = big_o;
     offset.aggregate_name = "Offset";
     offset.report_big_o = false;

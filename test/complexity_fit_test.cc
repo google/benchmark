@@ -56,8 +56,7 @@ void CheckClockFits(benchmark::BigO curve, const Sizes& sizes,
                     const Times& wall, const Times& cpu, Fit expected_wall,
                     Fit expected_cpu) {
   const auto reports = MakeReports(curve, sizes, wall, cpu);
-  const auto fit = benchmark::ComputeBigO(
-      reports, benchmark::internal::ComplexityOffsetMode::kFitNonNegative);
+  const auto fit = benchmark::ComputeBigO(reports, /*fit_offset=*/true);
   BM_CHECK_EQ(fit.size(), 3u);
   BM_CHECK(benchmark::IsComplexityReport(fit[0]));
   BM_CHECK(benchmark::IsComplexityReport(fit[1]));
@@ -73,10 +72,8 @@ void CheckFixedZeroMatchesConstrainedOffset() {
   // Negative unconstrained intercept (2*x - 1) and zero intercept (2*x).
   for (const Times& times : {Times{1, 7, 31}, Times{2, 8, 32}}) {
     const auto reports = MakeReports(benchmark::oNSquared, sizes, times, times);
-    const auto fixed = benchmark::ComputeBigO(
-        reports, benchmark::internal::ComplexityOffsetMode::kFixedZero);
-    const auto fitted = benchmark::ComputeBigO(
-        reports, benchmark::internal::ComplexityOffsetMode::kFitNonNegative);
+    const auto fixed = benchmark::ComputeBigO(reports, /*fit_offset=*/false);
+    const auto fitted = benchmark::ComputeBigO(reports, /*fit_offset=*/true);
     BM_CHECK_EQ(fixed.size(), 2u);
     BM_CHECK_EQ(fitted.size(), 3u);
     CheckAggregate(fitted[0], "BigO", fixed[0].GetAdjustedRealTime(),

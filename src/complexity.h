@@ -21,7 +21,6 @@
 #include <string>
 #include <vector>
 
-#include "benchmark/export.h"
 #include "benchmark/reporter.h"
 #include "benchmark/statistics.h"
 
@@ -36,10 +35,8 @@ inline bool IsComplexityReport(const BenchmarkReporter::Run& run) {
 
 // Return BigO, the optional fitted offset, and RMS for the specified reports.
 // If 'reports.size() < 2' an empty vector is returned.
-BENCHMARK_EXPORT
 std::vector<BenchmarkReporter::Run> ComputeBigO(
-    const std::vector<BenchmarkReporter::Run>& reports,
-    internal::ComplexityOffsetMode offset_mode);
+    const std::vector<BenchmarkReporter::Run>& reports, bool fit_offset);
 
 // This data structure holds a complexity fit result:
 //   - coef        : Estimated coefficient for the high-order term as
