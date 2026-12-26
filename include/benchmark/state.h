@@ -80,6 +80,9 @@ class BENCHMARK_EXPORT BENCHMARK_INTERNAL_CACHELINE_ALIGNED State {
 
   bool in_timed_section() const { return started_ && !finished_ && !skipped(); }
 
+  // Unlike in_timed_section(), this returns false while timing is paused.
+  bool timer_running() const;
+
   bool error_occurred() const { return internal::SkippedWithError == skipped_; }
 
   void SetIterationTime(double seconds);
