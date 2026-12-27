@@ -205,6 +205,13 @@ void BM_pause_and_resume_in_loop(benchmark::State& state) {
 }
 BENCHMARK(BM_pause_and_resume_in_loop)->Iterations(1);
 
+void BM_finish_paused(benchmark::State& state) {
+  for (auto _ : state) {
+    state.PauseTiming();
+  }
+}
+BENCHMARK(BM_finish_paused)->Iterations(1);
+
 void BM_complexity_no_set_complexity_n(benchmark::State& state) {
   for (auto _ : state) {
   }
@@ -303,6 +310,14 @@ TEST(OptionalComplexityNDeathTest, ValueOnUnsetAborts) {
 TEST(OptionalComplexityNDeathTest, NegativeConstructionAborts) {
   ASSERT_DEBUG_DEATH(OptionalComplexityN(-1),
                      "Complexity N must be non-negative");
+}
+
+TEST(TimingTest, FinishWhilePaused) {
+  // Stopping the timer again at loop exit trips BM_CHECK(running_).
+  const auto runs = RunOne("BM_finish_paused");
+  ASSERT_EQ(runs.size(), 1u);
+  EXPECT_EQ(runs[0].skipped, 0u);
+  EXPECT_EQ(runs[0].iterations, 1);
 }
 
 TEST(TimingTest, PauseAndResumeInLoopReportSaneTime) {
