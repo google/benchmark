@@ -162,6 +162,16 @@ TEST(Int32FromEnv, InvalidInteger) {
   unsetenv("IN_ENV");
 }
 
+TEST(Int32FromEnv, EmptyOrWhitespaceReturnsDefault) {
+  ASSERT_EQ(setenv("IN_ENV", "", 1), 0);
+  EXPECT_EQ(Int32FromEnv("in_env", 42), 42);
+  unsetenv("IN_ENV");
+
+  ASSERT_EQ(setenv("IN_ENV", "   ", 1), 0);
+  EXPECT_EQ(Int32FromEnv("in_env", 42), 42);
+  unsetenv("IN_ENV");
+}
+
 TEST(Int32FromEnv, ValidInteger) {
   ASSERT_EQ(setenv("IN_ENV", "42", 1), 0);
   EXPECT_EQ(Int32FromEnv("in_env", 64), 42);
@@ -177,6 +187,30 @@ TEST(DoubleFromEnv, InvalidReal) {
   ASSERT_EQ(setenv("IN_ENV", "foo", 1), 0);
   EXPECT_EQ(DoubleFromEnv("in_env", 0.51), 0.51);
   unsetenv("IN_ENV");
+}
+
+TEST(DoubleFromEnv, EmptyOrWhitespaceReturnsDefault) {
+  ASSERT_EQ(setenv("IN_ENV", "", 1), 0);
+  EXPECT_EQ(DoubleFromEnv("in_env", 0.51), 0.51);
+  unsetenv("IN_ENV");
+
+  ASSERT_EQ(setenv("IN_ENV", "   ", 1), 0);
+  EXPECT_EQ(DoubleFromEnv("in_env", 0.51), 0.51);
+  unsetenv("IN_ENV");
+}
+
+TEST(ParseNumericFlags, EmptyOrWhitespaceRejected) {
+  int32_t int_val = 42;
+  EXPECT_FALSE(ParseInt32Flag("--foo=", "foo", &int_val));
+  EXPECT_EQ(int_val, 42);
+  EXPECT_FALSE(ParseInt32Flag("--foo=   ", "foo", &int_val));
+  EXPECT_EQ(int_val, 42);
+
+  double dbl_val = 0.51;
+  EXPECT_FALSE(ParseDoubleFlag("--bar=", "bar", &dbl_val));
+  EXPECT_DOUBLE_EQ(dbl_val, 0.51);
+  EXPECT_FALSE(ParseDoubleFlag("--bar=   ", "bar", &dbl_val));
+  EXPECT_DOUBLE_EQ(dbl_val, 0.51);
 }
 
 TEST(DoubleFromEnv, ValidReal) {
