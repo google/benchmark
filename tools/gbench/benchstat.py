@@ -418,7 +418,7 @@ def _stand_in(runs: Sequence[_Run]) -> _Run | None:
 def _aggregate_lacks_metric(
     runs: Sequence[_Run], other_runs: Sequence[_Run], field: str
 ) -> bool:
-    """Return True if runs is a stand-in lacking a metric that other_runs has."""
+    """Return True if runs is a stand-in missing a metric other_runs has."""
     stand_in = _stand_in(runs)
     if stand_in is None or stand_in.get(field) is not None:
         return False
@@ -504,7 +504,9 @@ def _format_skip_reason(
             f"baseline: {baseline_reason.value};"
             f" contender: {contender_reason.value}"
         )
-    reason = baseline_reason or contender_reason
+    reason = (
+        baseline_reason if baseline_reason is not None else contender_reason
+    )
     assert reason is not None
     return reason.value
 
@@ -1090,7 +1092,9 @@ def print_report(
     for line in lines:
         target.write(f"{line}\n")
 
+
 # Tests and helpers
+
 
 def _make_run(
     name: str,
@@ -1521,7 +1525,8 @@ class TestBenchstatReport(unittest.TestCase):
             lines,
         )
         self.assertIn(
-            "\033[92mBM_Zero\033[0m       0.000ns       3.000ns         ? (n=1)",
+            "\033[92mBM_Zero\033[0m       0.000ns       3.000ns"
+            "         ? (n=1)",
             lines,
         )
 
