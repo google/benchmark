@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import mock_open, patch
 
 from gbench import util
 
@@ -268,6 +268,34 @@ class TestCheckBenchmarkResults(unittest.TestCase):
         self.assertIn(
             "run[0].time_unit 'minutes' is unknown", self.stdout_mock.getvalue()
         )
+
+
+class TestLoadBenchmarkResults(unittest.TestCase):
+    def test_malformed_input_has_diagnostic(self):
+        cases = [
+            ([], "expected top-level JSON object"),
+            (None, "expected top-level JSON object"),
+            ({"benchmarks": [], "context": []}, "'context' is not an object"),
+            ({"benchmarks": [], "context": None}, "'context' is not an object"),
+            (
+                {"benchmarks": [{"name": "BM_Test", "time_unit": []}]},
+                "time_unit '[]' is unknown",
+            ),
+            (
+                {"benchmarks": [{"name": "BM_Test", "time_unit": {}}]},
+                "time_unit '{}' is unknown",
+            ),
+        ]
+        for value, diagnostic in cases:
+            with (
+                self.subTest(value=value),
+                patch("builtins.open", mock_open(read_data=json.dumps(value))),
+                patch("sys.stdout", new_callable=io.StringIO) as output,
+                self.assertRaises(SystemExit) as error,
+            ):
+                util.load_benchmark_results("results.json", None)
+            self.assertEqual(error.exception.code, 1)
+            self.assertIn(diagnostic, output.getvalue())
 
 
 if __name__ == "__main__":

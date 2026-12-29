@@ -33,6 +33,7 @@ jobs:
         env:
           PYTHONPATH: .
         run: |
+          uv run --with-requirements requirements.txt python check_thresholds_test.py -v
           uv run --with-requirements requirements.txt python compare_test.py -v
           uv run --with-requirements requirements.txt python gbench/report.py -v
           uv run --with-requirements requirements.txt python gbench/util_test.py -v

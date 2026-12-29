@@ -341,3 +341,44 @@ aren't identical.
 
 **WARNING**: requires **LARGE** (no less than 9) number of repetitions to be
 meaningful!
+
+## check_thresholds.py
+
+Check saved benchmark JSON against absolute timing limits, for example in CI:
+
+```bash
+python tools/check_thresholds.py results.json thresholds.json
+```
+
+Create `thresholds.json` with exact benchmark names as keys:
+
+```json
+{
+  "BM_SetInsert/1024/1": {
+    "time_unit": "ns",
+    "real_time": 30000,
+    "cpu_time": 28000
+  },
+  "BM_SetInsert/1024/8_mean": {
+    "time_unit": "us",
+    "real_time": 33
+  }
+}
+```
+
+Each entry requires `time_unit` (`s`, `ms`, `us`, or `ns`) and at least one of
+`real_time` and `cpu_time`. Limits must be finite, nonnegative numbers.
+
+Names match the result's `name` field exactly. Additional valid results are
+ignored. Every matching repetition must meet every configured limit after unit
+conversion; equality passes. To check a saved mean or median instead, name that
+aggregate explicitly. Aggregates must have `aggregate_unit: "time"`;
+percentage aggregates cannot be checked against timing limits.
+
+Missing, skipped, or errored requested benchmarks fail, as do missing or invalid
+timing values. The checker prints `PASS` or `FAIL` for each requested benchmark,
+with details for failures. Exit status is `0` when all checks pass, `1` for failed
+checks or invalid input, and `2` for command-line usage errors.
+
+Absolute limits depend on hardware and measurement noise; see
+[Reducing Variance](reducing_variance.md).
