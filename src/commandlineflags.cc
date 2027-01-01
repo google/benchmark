@@ -294,7 +294,9 @@ bool ParseKeyValueFlag(const char* str, const char* flag,
     if (kv.size() != 2) {
       return false;
     }
-    value->emplace(kv[0], kv[1]);
+    if (!value->emplace(kv[0], kv[1]).second) {
+      return false;
+    }
   }
 
   return true;
