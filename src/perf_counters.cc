@@ -299,8 +299,8 @@ PerfCounters PerfCounters::Create(
     // read_format = PERF_FORMAT_GROUP don't work together, but that's not the
     // case.
     attr.inherit = true;
-    attr.exclude_kernel = true;
-    attr.exclude_user = false;
+    // libpfm has already set exclude_user and exclude_kernel, from the :u and
+    // :k modifiers if given, else from kCounterMode.
     attr.exclude_hv = true;
 
     // Read all counters in a group in one read.
