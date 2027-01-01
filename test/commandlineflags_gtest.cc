@@ -196,6 +196,18 @@ TEST(StringFromEnv, Valid) {
   unsetenv("IN_ENV");
 }
 
+TEST(ParseKeyValueFlag, RejectsDuplicateKey) {
+  std::map<std::string, std::string> value;
+  EXPECT_FALSE(ParseKeyValueFlag("flag", "foo=bar,foo=baz", &value));
+  EXPECT_EQ(value.at("foo"), "bar");
+}
+
+TEST(ParseKeyValueFlag, RejectsKeyFromEarlierFlag) {
+  std::map<std::string, std::string> value{{"foo", "bar"}};
+  EXPECT_FALSE(ParseKeyValueFlag("flag", "foo=baz", &value));
+  EXPECT_EQ(value.at("foo"), "bar");
+}
+
 TEST(KvPairsFromEnv, Default) {
   ASSERT_EQ(unsetenv("NOT_IN_ENV"), 0);
   EXPECT_THAT(KvPairsFromEnv("not_in_env", {{"foo", "bar"}}),
