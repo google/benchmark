@@ -14,6 +14,22 @@ py_library(
 )
 
 py_binary(
+    name = "aggregate",
+    srcs = ["aggregate.py"],
+    python_version = "PY3",
+)
+
+py_test(
+    name = "aggregate_test",
+    size = "small",
+    srcs = [
+        "aggregate.py",
+        "aggregate_test.py",
+    ],
+    data = ["gbench/Inputs/test1_run1.json"],
+)
+
+py_binary(
     name = "compare",
     srcs = ["compare.py"],
     imports = ["."],
