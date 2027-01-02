@@ -116,7 +116,7 @@ bool ParseStringFlag(const char* str, const char* flag, std::string* value);
 // Parses a string for a kvpairs flag in the form "--flag=key=value,key=value"
 //
 // On success, stores the value of the flag in *value and returns true. On
-// failure returns false, though *value may have been mutated.
+// failure returns false, though *value is left unchanged.
 BENCHMARK_EXPORT
 bool ParseKeyValueFlag(const char* str, const char* flag,
                        std::map<std::string, std::string>* value);

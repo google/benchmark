@@ -86,7 +86,7 @@ bool ParseDouble(const std::string& src_text, const char* str, double* value) {
 // returns true; otherwise leaves *value unchanged and returns false.
 bool ParseKvPairs(const std::string& src_text, const char* str,
                   std::map<std::string, std::string>* value) {
-  std::map<std::string, std::string> kvs;
+  std::map<std::string, std::string> kvs = *value;
   for (const auto& kvpair : StrSplit(str, ',')) {
     const auto kv = StrSplit(kvpair, '=');
     if (kv.size() != 2 || kv[0].empty()) {
@@ -289,15 +289,8 @@ bool ParseKeyValueFlag(const char* str, const char* flag,
     return false;
   }
 
-  for (const auto& kvpair : StrSplit(value_str, ',')) {
-    const auto kv = StrSplit(kvpair, '=');
-    if (kv.size() != 2) {
-      return false;
-    }
-    value->emplace(kv[0], kv[1]);
-  }
-
-  return true;
+  return ParseKvPairs(std::string("The value of flag --") + flag, value_str,                      
+                        value);
 }
 
 BENCHMARK_EXPORT
@@ -323,3 +316,4 @@ bool IsTruthyFlagValue(const std::string& value) {
 }
 
 }  // end namespace benchmark
+  
