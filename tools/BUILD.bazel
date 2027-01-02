@@ -62,3 +62,14 @@ py_test(
         ":gbench",
     ],
 )
+
+py_test(
+    name = "render_markdown_test",
+    size = "small",
+    srcs = [
+        "render_markdown.py",
+        "render_markdown_test.py",
+    ],
+    data = ["gbench/Inputs/test1_run1.json"],
+    imports = ["."],
+)
