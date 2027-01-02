@@ -1,0 +1,28 @@
+name: wif-probe3
+on: workflow_dispatch
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Test IAM permissions on Exit Gate repos and bucket
+        run: |
+          set -uo pipefail
+          AUD="https://iam.googleapis.com/projects/305452601764/locations/global/workloadIdentityPools/builders/providers/github"
+          TOKEN=$(curl -sS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUD" | jq -r .value)
+          BODY=$(jq -n --arg aud "//iam.googleapis.com/projects/305452601764/locations/global/workloadIdentityPools/builders/providers/github" --arg tok "$TOKEN" '{audience:$aud, grantType:"urn:ietf:params:oauth:grant-type:token-exchange", requestedTokenType:"urn:ietf:params:oauth:token-type:access_token", scope:"https://www.googleapis.com/auth/cloud-platform", subjectTokenType:"urn:ietf:params:oauth:token-type:jwt", subjectToken:$tok}')
+          AT=$(curl -sS -X POST "https://sts.googleapis.com/v1/token" -H "Content-Type: application/json" -d "$BODY" | jq -r .access_token)
+          for repo in benchmark--pypi flatbuffers--pypi closure-compiler--mavencentral adk-python--pypi gemini-cli--npm gemini-cli--pypi angular--npm; do
+            echo "== repo $repo get =="
+            curl -sS -w "\nHTTP %{http_code}\n" -H "Authorization: Bearer $AT" "https://artifactregistry.googleapis.com/v1/projects/oss-exit-gate-prod/locations/us/repositories/$repo" | head -c 600
+            echo
+            echo "== repo $repo testIamPermissions =="
+            curl -sS -w "\nHTTP %{http_code}\n" -X POST -H "Authorization: Bearer $AT" -H "Content-Type: application/json" \
+              -d '{"permissions":["artifactregistry.repositories.get","artifactregistry.repositories.uploadArtifacts","artifactregistry.repositories.downloadArtifacts","artifactregistry.packages.create","artifactregistry.packages.list","artifactregistry.versions.create","artifactregistry.versions.delete","artifactregistry.files.create"]}' \
+              "https://artifactregistry.googleapis.com/v1/projects/oss-exit-gate-prod/locations/us/repositories/$repo:testIamPermissions" | head -c 800
+            echo
+          done
+          echo "== GCS bucket testPermissions =="
+          curl -sS -w "\nHTTP %{http_code}\n" -H "Authorization: Bearer $AT" "https://storage.googleapis.com/storage/v1/b/oss-exit-gate-prod-projects-bucket/iam/testPermissions?permissions=storage.objects.create&permissions=storage.objects.delete&permissions=storage.objects.get&permissions=storage.objects.list&permissions=storage.buckets.get" | head -c 1000
