@@ -398,4 +398,18 @@ TEST(PerfCountersTest, HardwareLimits) {
   EXPECT_TRUE(counter.Stop(measurements));
 }
 
+TEST(PerfCountersTest, KernelModifierExcludesUserMode) {
+  const std::vector<std::string> names{"INSTRUCTIONS:u", "INSTRUCTIONS:k"};
+  if (!HasRequiredPerfCounters(names)) {
+    GTEST_SKIP() << "Requested performance counters are not available.";
+  }
+  auto counters = PerfCounters::Create(names);
+  auto before = SnapshotAndCombine(counters);
+  do_work();
+  auto after = SnapshotAndCombine(counters);
+  // do_work() runs almost entirely in user mode.
+  EXPECT_LT(after[names[1]] - before[names[1]],
+            (after[names[0]] - before[names[0]]) / 2);
+}
+
 }  // namespace
