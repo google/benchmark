@@ -751,10 +751,19 @@ namespace internal {
 void (*HelperPrintf)();
 
 namespace {
-void PrintUsageAndExit() {
+void PrintUsage() {
   HelperPrintf();
   std::flush(std::cout);
   std::flush(std::cerr);
+}
+
+void PrintUsageAndExit() {
+  PrintUsage();
+  std::exit(1);
+}
+
+void PrintHelpAndExit() {
+  PrintUsage();
   std::exit(0);
 }
 
@@ -818,7 +827,7 @@ void ParseCommandLineFlags(int* argc, char** argv) {
       --(*argc);
       --i;
     } else if (IsFlag(argv[i], "help")) {
-      PrintUsageAndExit();
+      PrintHelpAndExit();
     }
   }
   for (auto const* flag :
@@ -826,6 +835,14 @@ void ParseCommandLineFlags(int* argc, char** argv) {
     if (*flag != "console" && *flag != "json" && *flag != "csv") {
       PrintUsageAndExit();
     }
+  }
+  if (FLAGS_benchmark_repetitions < 1) {
+    PrintUsageAndExit();
+  }
+  const auto bench_min_time = ParseBenchMinTime(FLAGS_benchmark_min_time);
+  if (bench_min_time.tag == BenchTimeType::ITERS &&
+      bench_min_time.iters < 1) {
+    PrintUsageAndExit();
   }
   SetDefaultTimeUnitFromFlag(FLAGS_benchmark_time_unit);
   if (FLAGS_benchmark_color.empty()) {
