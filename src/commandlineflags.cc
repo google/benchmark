@@ -36,8 +36,8 @@ bool ParseInt32(const std::string& src_text, const char* str, int32_t* value) {
   char* end = nullptr;
   const long long_value = strtol(str, &end, 10);  // NOLINT
 
-  // Has strtol() consumed all characters in the string?
-  if (*end != '\0') {
+  // Has strtol() consumed any characters and reached the end of the string?
+  if (end == str || *end != '\0') {
     // No - an invalid character was encountered.
     std::cerr << src_text << " is expected to be a 32-bit integer, "
               << "but actually has value \"" << str << "\".\n";
@@ -70,8 +70,8 @@ bool ParseDouble(const std::string& src_text, const char* str, double* value) {
   char* end = nullptr;
   const double double_value = strtod(str, &end);  // NOLINT
 
-  // Has strtol() consumed all characters in the string?
-  if (*end != '\0') {
+  // Has strtod() consumed any characters and reached the end of the string?
+  if (end == str || *end != '\0') {
     // No - an invalid character was encountered.
     std::cerr << src_text << " is expected to be a double, "
               << "but actually has value \"" << str << "\".\n";
