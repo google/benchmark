@@ -60,20 +60,6 @@ double StatisticsMedian(const std::vector<double>& v) {
   return (*center + *center2) / 2.0;
 }
 
-// Return the sum of the squares of this sample set
-const auto SumSquares = [](const std::vector<double>& v) {
-  return std::inner_product(v.begin(), v.end(), v.begin(), 0.0);
-};
-
-const auto Sqr = [](const double dat) { return dat * dat; };
-const auto Sqrt = [](const double dat) {
-  // Avoid NaN due to imprecision in the calculations
-  if (dat < 0.0) {
-    return 0.0;
-  }
-  return std::sqrt(dat);
-};
-
 double StatisticsStdDev(const std::vector<double>& v) {
   const auto mean = StatisticsMean(v);
   if (v.empty()) {
@@ -85,11 +71,14 @@ double StatisticsStdDev(const std::vector<double>& v) {
     return 0.0;
   }
 
-  const double avg_squares =
-      SumSquares(v) * (1.0 / static_cast<double>(v.size()));
-  return Sqrt(static_cast<double>(v.size()) /
-              (static_cast<double>(v.size()) - 1.0) *
-              (avg_squares - Sqr(mean)));
+  // Sum the squared distances from the mean. Subtracting the squared mean from
+  // the mean of the squares would lose all precision if the standard deviation
+  // is much smaller than the mean.
+  const double sum_squared_diffs = std::accumulate(
+      v.begin(), v.end(), 0.0, [mean](double sum, double value) {
+        return sum + (value - mean) * (value - mean);
+      });
+  return std::sqrt(sum_squared_diffs / (static_cast<double>(v.size()) - 1.0));
 }
 
 double StatisticsCV(const std::vector<double>& v) {
