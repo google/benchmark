@@ -76,4 +76,55 @@ TEST(ProfilerManager, SkippedBeforeLoopDoesNotRunProfilerManager) {
   EXPECT_EQ(pm.stop_called, 0);
 }
 
+class StateTrackingProfilerManager : public benchmark::ProfilerManager {
+ public:
+  void AfterSetupStartWithState(const benchmark::State& state) override {
+    start_threads.push_back(state.threads());
+  }
+  void BeforeTeardownStopWithState(const benchmark::State& state) override {
+    stop_threads.push_back(state.threads());
+  }
+
+  std::vector<int> start_threads;
+  std::vector<int> stop_threads;
+};
+
+TEST(ProfilerManager, MultithreadedPassReportsSingleThread) {
+  std::vector<int> setup_threads;
+  std::vector<int> teardown_threads;
+  std::vector<int> run_threads;
+
+  benchmark::RegisterBenchmark(
+      "BM_ProfilerThreads",
+      [&](benchmark::State& state) {
+        if (state.thread_index() == 0) {
+          run_threads.push_back(state.threads());
+        }
+        for (auto _ : state) {
+        }
+      })
+      ->Iterations(1)
+      ->Threads(4)
+      ->Setup([&](const benchmark::State& state) {
+        setup_threads.push_back(state.threads());
+      })
+      ->Teardown([&](const benchmark::State& state) {
+        teardown_threads.push_back(state.threads());
+      });
+
+  StateTrackingProfilerManager pm;
+  NullReporter reporter;
+  benchmark::RegisterProfilerManager(&pm);
+  const size_t ran =
+      benchmark::RunSpecifiedBenchmarks(&reporter, "^BM_ProfilerThreads/");
+  benchmark::RegisterProfilerManager(nullptr);
+
+  EXPECT_EQ(ran, 1u);
+  EXPECT_EQ(pm.start_threads, (std::vector<int>{1}));
+  EXPECT_EQ(pm.stop_threads, (std::vector<int>{1}));
+  EXPECT_EQ(run_threads, (std::vector<int>{4, 1}));
+  EXPECT_EQ(setup_threads, (std::vector<int>{4, 1}));
+  EXPECT_EQ(teardown_threads, (std::vector<int>{4, 1}));
+}
+
 }  // namespace
