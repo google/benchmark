@@ -1,0 +1,21 @@
+name: gemini-cli-wif-probe
+on: workflow_dispatch
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe gemini-cli WIF provider
+        run: |
+          set -uo pipefail
+          PROV="projects/710019748844/locations/global/workloadIdentityPools/github-29fc077a/providers/gh-29fc077a"
+          AUD="https://iam.googleapis.com/$PROV"
+          TOKEN=$(curl -sS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUD" | jq -r .value)
+          echo "== OIDC claims =="
+          echo "$TOKEN" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | jq '{repository, repository_owner, ref, event_name, workflow_ref, aud}'
+          BODY=$(jq -n --arg aud "//iam.googleapis.com/$PROV" --arg tok "$TOKEN" '{audience:$aud, grantType:"urn:ietf:params:oauth:grant-type:token-exchange", requestedTokenType:"urn:ietf:params:oauth:token-type:access_token", scope:"https://www.googleapis.com/auth/cloud-platform", subjectTokenType:"urn:ietf:params:oauth:token-type:jwt", subjectToken:$tok}')
+          RESP=$(curl -sS -w "\nHTTP %{http_code}" -X POST "https://sts.googleapis.com/v1/token" -H "Content-Type: application/json" -d "$BODY")
+          echo "$RESP" | sed -E 's/("access_token"[[:space:]]*:[[:space:]]*")[^"]+/\1<redacted>/' | head -c 1200
+          echo
