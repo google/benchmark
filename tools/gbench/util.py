@@ -148,7 +148,7 @@ def _check_benchmark_run(fname, idx, benchmark):
 
     if "time_unit" in benchmark:
         unit = benchmark["time_unit"]
-        if unit not in _VALID_TIME_UNITS:
+        if not isinstance(unit, str) or unit not in _VALID_TIME_UNITS:
             expected = ", ".join(sorted(_VALID_TIME_UNITS))
             print(
                 f"In {fname}, run[{idx}].time_unit '{unit}' is unknown"
@@ -198,6 +198,10 @@ def load_benchmark_results(fname, benchmark_filter):
 
     with open(fname) as f:
         results = json.load(f)
+        check_benchmark_results(fname, results)
+        if not isinstance(results.get("context", {}), dict):
+            print(f"In {fname}, 'context' is not an object")
+            sys.exit(1)
         if "json_schema_version" in results.get("context", {}):
             json_schema_version = results["context"]["json_schema_version"]
             if json_schema_version != 1:
@@ -206,7 +210,6 @@ def load_benchmark_results(fname, benchmark_filter):
                     f" {json_schema_version}, expected 1"
                 )
                 sys.exit(1)
-        check_benchmark_results(fname, results)
         results["benchmarks"] = list(
             filter(benchmark_wanted, results["benchmarks"])
         )
