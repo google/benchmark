@@ -1,0 +1,11 @@
+name: lab prt test
+on:
+  pull_request_target:
+    types: [opened, synchronize]
+permissions:
+  contents: read
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "PRT works for ${{ github.event.pull_request.number }}"
