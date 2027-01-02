@@ -89,7 +89,7 @@ bool ParseKvPairs(const std::string& src_text, const char* str,
   std::map<std::string, std::string> kvs;
   for (const auto& kvpair : StrSplit(str, ',')) {
     const auto kv = StrSplit(kvpair, '=');
-    if (kv.size() != 2) {
+    if (kv.size() != 2 || kv[0].empty()) {
       std::cerr << src_text << " is expected to be a comma-separated list of "
                 << "<key>=<value> strings, but actually has value \"" << str
                 << "\".\n";

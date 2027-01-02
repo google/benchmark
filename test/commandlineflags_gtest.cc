@@ -224,5 +224,15 @@ TEST(KvPairsFromEnv, Multiple) {
   unsetenv("IN_ENV");
 }
 
+TEST(KvPairsFromEnv, EmptyKeyReturnsDefault) {
+  ASSERT_EQ(setenv("IN_ENV", "=bar", 1), 0);
+  EXPECT_THAT(KvPairsFromEnv("in_env", {{"foo", "bar"}}),
+              testing::ElementsAre(testing::Pair("foo", "bar")));
+  ASSERT_EQ(setenv("IN_ENV", "=", 1), 0);
+  EXPECT_THAT(KvPairsFromEnv("in_env", {{"foo", "bar"}}),
+              testing::ElementsAre(testing::Pair("foo", "bar")));
+  unsetenv("IN_ENV");
+}
+
 }  // namespace
 }  // namespace benchmark
