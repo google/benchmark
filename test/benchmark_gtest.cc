@@ -205,6 +205,32 @@ void BM_pause_and_resume_in_loop(benchmark::State& state) {
 }
 BENCHMARK(BM_pause_and_resume_in_loop)->Iterations(1);
 
+void CheckTimerStopped(const State& state) {
+  EXPECT_FALSE(state.timer_running());
+}
+
+void BM_timer_running(benchmark::State& state) {
+  EXPECT_FALSE(state.timer_running());
+  for (auto _ : state) {
+    EXPECT_TRUE(state.timer_running());
+    state.PauseTiming();
+    EXPECT_FALSE(state.timer_running());
+    state.ResumeTiming();
+    EXPECT_TRUE(state.timer_running());
+
+    {
+      ScopedPauseTiming pause(state);
+      EXPECT_FALSE(state.timer_running());
+    }
+    EXPECT_TRUE(state.timer_running());
+  }
+  EXPECT_FALSE(state.timer_running());
+}
+BENCHMARK(BM_timer_running)
+    ->Iterations(1)
+    ->Setup(CheckTimerStopped)
+    ->Teardown(CheckTimerStopped);
+
 void BM_finish_paused(benchmark::State& state) {
   for (auto _ : state) {
     state.PauseTiming();
@@ -310,6 +336,10 @@ TEST(OptionalComplexityNDeathTest, ValueOnUnsetAborts) {
 TEST(OptionalComplexityNDeathTest, NegativeConstructionAborts) {
   ASSERT_DEBUG_DEATH(OptionalComplexityN(-1),
                      "Complexity N must be non-negative");
+}
+
+TEST(TimingTest, TimerRunning) {
+  ASSERT_EQ(RunOne("BM_timer_running").size(), 1u);
 }
 
 TEST(TimingTest, FinishWhilePaused) {

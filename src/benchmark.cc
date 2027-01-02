@@ -239,6 +239,11 @@ State::State(std::string name, IterationCount max_iters,
          "line";
 }
 
+bool State::timer_running() const {
+  // Setup and teardown callbacks receive a State without a timer.
+  return timer_ != nullptr && timer_->running();
+}
+
 void State::PauseTimingImpl() {
   // Add in time accumulated so far
   timer_->StopTimer();
