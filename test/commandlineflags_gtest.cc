@@ -196,16 +196,31 @@ TEST(StringFromEnv, Valid) {
   unsetenv("IN_ENV");
 }
 
+TEST(ParseKeyValueFlag, AccumulatesAcrossFlags) {
+  std::map<std::string, std::string> value;
+  EXPECT_TRUE(ParseKeyValueFlag("--flag=foo=bar", "flag", &value));
+  EXPECT_TRUE(ParseKeyValueFlag("--flag=baz=qux", "flag", &value));
+  EXPECT_EQ(value.at("foo"), "bar");
+  EXPECT_EQ(value.at("baz"), "qux");
+}
+
 TEST(ParseKeyValueFlag, RejectsDuplicateKey) {
   std::map<std::string, std::string> value;
-  EXPECT_FALSE(ParseKeyValueFlag("flag", "foo=bar,foo=baz", &value));
-  EXPECT_EQ(value.at("foo"), "bar");
+  EXPECT_FALSE(
+      ParseKeyValueFlag("--flag=foo=bar,foo=baz", "flag", &value));
+  EXPECT_TRUE(value.empty());
 }
 
 TEST(ParseKeyValueFlag, RejectsKeyFromEarlierFlag) {
   std::map<std::string, std::string> value{{"foo", "bar"}};
-  EXPECT_FALSE(ParseKeyValueFlag("flag", "foo=baz", &value));
+  EXPECT_FALSE(ParseKeyValueFlag("--flag=foo=baz", "flag", &value));
   EXPECT_EQ(value.at("foo"), "bar");
+}
+
+TEST(ParseKeyValueFlag, RejectsEmptyKey) {
+  std::map<std::string, std::string> value;
+  EXPECT_FALSE(ParseKeyValueFlag("--flag==bar", "flag", &value));
+  EXPECT_TRUE(value.empty());
 }
 
 TEST(KvPairsFromEnv, Default) {
