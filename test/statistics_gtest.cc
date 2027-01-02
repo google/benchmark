@@ -23,6 +23,11 @@ TEST(StatisticsTest, StdDev) {
   EXPECT_DOUBLE_EQ(benchmark::StatisticsStdDev({1, 2, 3}), 1.0);
   EXPECT_DOUBLE_EQ(benchmark::StatisticsStdDev({2.5, 2.4, 3.3, 4.2, 5.1}),
                    1.151086443322134);
+  // The standard deviation is much smaller than the mean.
+  EXPECT_DOUBLE_EQ(benchmark::StatisticsStdDev({1e9, 1e9 + 1, 1e9 + 2}), 1.0);
+  EXPECT_DOUBLE_EQ(
+      benchmark::StatisticsStdDev({1e9, 1e9 + 1, 1e9 + 5, 1e9 + 2}),
+      2.160246899469287);
 }
 
 TEST(StatisticsTest, CV) {
